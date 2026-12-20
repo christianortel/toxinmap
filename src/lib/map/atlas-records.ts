@@ -76,7 +76,22 @@ export type Pin = {
   facility?: Facility;
   chemical?: CountyChemical;
   sample?: WaterSample;
+  evidence?: {
+    section: "cancer" | "research" | "cases";
+    active: boolean;
+    color: string;
+    tag: string;
+    rings?: number[][][];
+  };
   monitor?: { id: string; series: AirSeries[] };
+  live?: {
+    medium: "air" | "water";
+    station?: string;
+    source?: string;
+    aligned?: boolean;
+    active: boolean;
+    route?: { lat: number; lng: number }[];
+  };
 };
 export const places = cities;
 export const shortMass = (n: number) => {

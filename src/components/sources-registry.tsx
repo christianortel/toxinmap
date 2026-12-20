@@ -6,6 +6,48 @@ import { mockSources } from "@/data/mock/sources";
 type Source = { group: string; name: string; description: string; url: string };
 const official: Source[] = [
   {
+    group: "Health and legal history",
+    name: "CDC and NCI U.S. Cancer Statistics",
+    description:
+      "Annual national and state incidence from 1999 through 2023 and pooled county rates from 2019 through 2023. Registry data cannot establish the cause of local diagnoses.",
+    url: "https://www.cdc.gov/united-states-cancer-statistics/dataviz/data-tables.html",
+  },
+  {
+    group: "Health and legal history",
+    name: "Reproductive health studies",
+    description:
+      "Study locations, sample periods, findings and limitations. Each entry links to the original research.",
+    url: "/?evidence=research",
+  },
+  {
+    group: "Health and legal history",
+    name: "Environmental lawsuits",
+    description:
+      "Case histories with links to agency, court and company records. Each marker represents a location connected to the case.",
+    url: "/?evidence=cases",
+  },
+  {
+    group: "Recent readings",
+    name: "EPA AirNow and reporting agencies",
+    description:
+      "Preliminary hourly air measurements and local wind observations. Each station identifies its reporting agency. Visit AirNow for air quality alerts and the official Air Quality Index.",
+    url: "https://www.airnow.gov/",
+  },
+  {
+    group: "Recent readings",
+    name: "USGS continuous water data",
+    description:
+      "The latest sensor readings for each series. Some stations measure nutrients such as nitrate and nitrite. Many only measure conditions such as temperature and pH.",
+    url: "https://api.waterdata.usgs.gov/ogcapi/v1/collections/latest-continuous?f=html",
+  },
+  {
+    group: "Recent readings",
+    name: "EPA National Emissions Inventory (NEI)",
+    description:
+      "Annual facility estimates from 2023, including primary particles, sulfur dioxide and gases that help form ozone. Check the inventory year and any outlier flag.",
+    url: "https://www.epa.gov/air-emissions-inventories/2023-national-emissions-inventory-nei",
+  },
+  {
     group: "Globe",
     name: "EPA Toxics Release Inventory (TRI)",
     description:
@@ -74,6 +116,20 @@ const official: Source[] = [
     description:
       "Reference points for geographic areas. A place or ZIP code search gives an approximate location.",
     url: "https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html",
+  },
+  {
+    group: "Further reading",
+    name: "AirNow hourly file guide",
+    description:
+      "How to read the station identifiers, time stamps, units and methods that appear in hourly air reports.",
+    url: "https://docs.airnowapi.org/docs/HourlyDataFactSheet.pdf",
+  },
+  {
+    group: "Further reading",
+    name: "USGS water parameter dictionary",
+    description:
+      "Look up a parameter code to see what was measured, how the sample was prepared and which units apply.",
+    url: "https://api.waterdata.usgs.gov/ogcapi/v1/collections/parameter-codes?f=html",
   },
   {
     group: "Further reading",

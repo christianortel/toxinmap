@@ -13,12 +13,15 @@ export default function SourcesPage() {
       <SectionIntro
         eyebrow="Sources"
         title="Where the data comes from"
-        body="Look up the original files behind a map layer, find the methods for a study or compare other research tools. Agencies can revise their records after ToxinMap takes a snapshot."
+        body="Find the agency behind a measurement, a facility estimate or a study. For recent readings, open a station on the map to check the observation time and follow the source link. Agencies can revise preliminary values."
       />
       <SourcesRegistry />
       <p className="body-md mt-10 max-w-3xl">
-        For individual papers and agency documents, follow the citations in each
-        wildlife record or{" "}
+        <Link className="guide-link" href="/?live=air" prefetch={false}>
+          Find recent readings near you
+        </Link>
+        . For individual papers and agency documents, follow the citations in
+        each wildlife record or{" "}
         <Link className="guide-link" href="/case-studies">
           case study
         </Link>

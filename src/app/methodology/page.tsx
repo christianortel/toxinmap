@@ -4,10 +4,42 @@ import { SectionIntro } from "@/components/section-intro";
 export const metadata = {
   title: "Methodology",
   description:
-    "How ToxinMap reads facility reports, matches river routes and estimates wind paths. Understand what the data can tell you about a location.",
+    "How ToxinMap checks recent air and water readings, compares facility reports and traces possible wind and river paths.",
   alternates: { canonical: "/methodology" },
 };
 const topics = [
+  [
+    "Hourly air",
+    "What did the station report?",
+    "ToxinMap checks the last three completed hours of EPA AirNow files. Each pollutant shows its newest available hour, labeled by its start time. The reporting agency may revise these preliminary values. A zero or negative value does not confirm a detection.",
+    "Hourly concentrations and the Air Quality Index use different scales. Check AirNow for the official index and advisories. Many industrial chemicals have no hourly public monitor.",
+    "Check Detroit stations",
+    "/?live=air&example=detroit",
+  ],
+  [
+    "Water sensors",
+    "Which substances were measured?",
+    "ToxinMap checks the latest USGS observations from the past seven days. At each site it keeps the newest available series per parameter. A result below a reporting limit preserves the bound. For nitrate plus nitrite, mg/L as N measures the combined nitrogen in both ions.",
+    "Provisional readings may change. Turbidity, pH and conductance describe water conditions. They cannot identify a specific chemical or establish the quality of water at a tap.",
+    "Check Des Moines stations",
+    "/?live=water&example=desmoines",
+  ],
+  [
+    "Air source comparison",
+    "Which facilities are upwind?",
+    "The comparison uses annual estimates from the 2023 EPA National Emissions Inventory and selected 2024 TRI reports. If the station measured wind of at least 2 mph during the same hour, sites within 30° of the direction it came from appear first. Other matches follow by distance.",
+    "For ozone, the list shows gases that can help form it. Traffic, fires and distant sources can also affect a reading. An outlier flag calls for checking the inventory estimate. Wind alignment alone cannot identify a source.",
+    "Compare nearby sources",
+    "/?live=air",
+  ],
+  [
+    "Water source comparison",
+    "Does a reported discharge have a route nearby?",
+    "For supported chemicals, the map looks for related 2024 TRI surface water reports within the selected radius of the station. It flags a downstream route if the reported receiving water matches and the mapped route passes within half a mile of the station.",
+    "A nearby route can cross a different waterway. Proximity cannot establish a hydrologic connection, travel time, release date or a facility’s share of a reading.",
+    "Explore river stations",
+    "/?live=water&example=desmoines",
+  ],
   [
     "Reported releases",
     "What did a facility report?",
@@ -17,8 +49,8 @@ const topics = [
     "/?facility=70805XXNBT4050S&substance=benzene",
   ],
   [
-    "Outdoor air",
-    "What did a monitor measure?",
+    "Annual air data",
+    "How do yearly averages compare?",
     "For selected pollutants, ToxinMap displays 2024 arithmetic means from EPA AirData. Check the pollutant, units and averaging method. The selection includes complete, certified records or records where certification was unnecessary, with events included.",
     "A site average can hide short peaks. A monitor records conditions at its location and cannot identify which facility contributed to a reading.",
     "Compare air monitors",
@@ -47,7 +79,7 @@ export default function MethodologyPage() {
       <SectionIntro
         eyebrow="Methodology"
         title="How to read the map"
-        body="Start with the type of record. A facility report, a sample and a possible route answer different questions. Check the date, location and unit before comparing two markers."
+        body="Start with the observation time, location and units. The readings view checks for updates every 10 minutes while open. A station may report less often. Annual facility totals cannot establish what was released during the observation."
       />
       <div className="grid gap-5 lg:grid-cols-2">
         {topics.map(([kind, title, body, limit, label, href]) => (
@@ -67,6 +99,23 @@ export default function MethodologyPage() {
           </section>
         ))}
       </div>
+      <section className="mt-10">
+        <h2 className="mb-4 text-3xl text-white">
+          How the search radius works
+        </h2>
+        <p className="body-md mb-5 max-w-3xl">
+          First, the map finds stations within your chosen distance of the pin.
+          When you open a station, it uses the same distance around that station
+          to find facilities. Both searches use straight-line miles. The water
+          view can return up to 100 stations. If results are partial, try a
+          smaller radius.
+        </p>
+        <p className="body-md max-w-3xl">
+          A facility can appear under several pollutants or inventories. Adding
+          the inventories can count the same release twice. Fine particles are
+          also part of the broader PM10 category. Keep these totals separate.
+        </p>
+      </section>
       <section className="mt-10">
         <h2 className="mb-4 text-3xl text-white">Types of evidence</h2>
         <p className="body-md mb-5 max-w-3xl">

@@ -265,6 +265,17 @@ export function Earth(props: Props) {
       if (options.current.pinpoint) return null;
       let best: Hit | null = null;
       for (const hit of hits) {
+        if (hit.region) {
+          const ctx = overlay.getContext("2d");
+          if (ctx) {
+            ctx.save();
+            ctx.resetTransform();
+            const inside = ctx.isPointInPath(hit.region, x, y);
+            ctx.restore();
+            if (inside) return hit;
+          }
+          continue;
+        }
         const box = hit.label;
         if (
           box &&

@@ -19,6 +19,7 @@ import {
   Factory,
   Fish,
   Globe2,
+  HeartPulse,
   Info,
   Layers3,
   RadioTower,
@@ -78,6 +79,16 @@ import "./pathways.css";
 import { PathPanel, PathKey, PathEntry } from "./pathways";
 import { useTransport } from "./use-transport";
 import type { PathMode, Trace } from "@/lib/map/transport";
+import { HealthEvidence, CancerPlayback } from "./health-evidence";
+import { useEvidence, type EvidenceSection } from "./use-evidence";
+import { ObservationsPanel, MonitorSwitch } from "./observations";
+import { useObservations } from "./use-observations";
+import {
+  examples as livePlaces,
+  type Example,
+  type Match,
+} from "@/lib/observations/compare";
+import type { Station, Point } from "@/lib/observations/types";
 import { Finder, ReportingList } from "./nearby";
 import { SiteDetail, Effects } from "./facility-detail";
 import { loadFacilities, type Facility } from "@/lib/map/tri-facilities";
@@ -112,6 +123,8 @@ type Panel =
   | "help"
   | "results"
   | "find"
+  | "evidence"
+  | "live"
   | "nearby";
 const layerInfo = {
   releases: releaseMeta.sourceUrl,
@@ -133,6 +146,8 @@ function filterForPanel(panel: Panel, filter: string, city?: string) {
     help: "Map guide",
     results: filter,
     find: "Find facilities",
+    evidence: "Health & cases",
+    live: "Live readings",
     nearby: city || "Nearby records",
     compound: "Chemical map",
   }[panel];
@@ -220,6 +235,12 @@ function searchFor(
   };
 }
 export function Atlas({
+  initialEvidence,
+  initialEntry,
+  initialCancer,
+  initialDiagnosis,
+  initialLive,
+  liveExample,
   initialAir,
   initialPollutant,
   initialExample,
@@ -231,6 +252,12 @@ export function Atlas({
   initialChemical,
   initialMedium,
 }: {
+  initialEvidence?: EvidenceSection;
+  initialEntry?: string;
+  initialCancer?: string;
+  initialDiagnosis?: number;
+  initialLive?: PathMode;
+  liveExample?: Example;
   initialAir?: boolean;
   initialPollutant?: string;
   initialExample?: PathMode;
@@ -242,7 +269,19 @@ export function Atlas({
   initialYear: number;
   initialChemical?: string;
 }) {
+  const startEvidence =
+    initialLive ||
+    initialFinder ||
+    initialRecord ||
+    initialFacility ||
+    initialChemical ||
+    initialAir
+      ? undefined
+      : initialEvidence;
+  const liveStart = initialLive && liveExample ? livePlaces[liveExample] : null;
   const example =
+    startEvidence ||
+    initialLive ||
     initialAir ||
     initialFinder ||
     initialRecord ||
@@ -264,15 +303,19 @@ export function Atlas({
   const [scope, setScope] = useState("");
   const [playing, setPlaying] = useState(false);
   const [panel, setPanel] = useState<Panel>(
-    category
-      ? "compound"
-      : initialAir
-        ? "air"
-        : initialFinder
-          ? "find"
-          : example
-            ? "nearby"
-            : "layers",
+    startEvidence
+      ? "evidence"
+      : category
+        ? "compound"
+        : initialLive
+          ? "live"
+          : initialAir
+            ? "air"
+            : initialFinder
+              ? "find"
+              : example
+                ? "nearby"
+                : "layers",
   );
   const annual = useMemo(() => pinsForYear(year), [year]);
   const compound = chemicals.find((c) => c.id === category);
@@ -292,15 +335,21 @@ export function Atlas({
       null,
   );
   const [mobileOpen, setMobile] = useState(
-    !!initial || !!initialAir || !!category || !!initialFinder || !!example,
+    !!startEvidence ||
+      !!initial ||
+      !!initialLive ||
+      !!initialAir ||
+      !!category ||
+      !!initialFinder ||
+      !!example,
   );
   const [selected, setSelected] = useState<Pin | null>(initial),
     [hover, setHover] = useState<Hit | null>(null);
   const [focus, setFocus] = useState<SearchPoint | null>(
-    example ? pittsburgh : null,
+    example ? pittsburgh : liveStart,
   );
   const [flow, setFlow] = useState<PathMode | null>(example ?? null);
-  const [radius, setRadius] = useState(10);
+  const [radius, setRadius] = useState(initialLive ? 25 : 10);
   const [sites, setSites] = useState<Facility[]>([]);
   const [siteError, setSiteError] = useState(false);
   const [reloadSites, retrySites] = useState(0);
@@ -415,6 +464,8 @@ export function Atlas({
   const hasReleases =
     !!compound ||
     (!filteredPanel &&
+      panel !== "evidence" &&
+      panel !== "live" &&
       panel !== "air" &&
       panel !== "results" &&
       active.includes("releases"));
@@ -443,6 +494,51 @@ export function Atlas({
         areas,
       ),
     [active, medium, selected, filter, filteredPanel, compound, panel, areas],
+  );
+  const showingEvidence = panel === "evidence";
+  const health = useEvidence(
+    showingEvidence,
+    startEvidence,
+    initialEntry,
+    initialCancer,
+    initialDiagnosis,
+  );
+  const chosenEvidence = health.selected?.id;
+  const centerLat = health.selected?.lat;
+  const centerLng = health.selected?.lng;
+  useEffect(() => {
+    if (!showingEvidence) return;
+    if (centerLat != null && centerLng != null)
+      globe.current?.fly(
+        { lat: centerLat, lng: centerLng },
+        health.section === "cancer" ? 1.6 : 2.1,
+      );
+    else if (health.section === "research")
+      globe.current?.fly({ lat: 46, lng: 1 }, 0.71);
+    else globe.current?.home();
+  }, [showingEvidence, health.section, centerLat, centerLng]);
+  function chooseEvidence(id: string) {
+    health.select(id);
+    setHover(null);
+    setMobile(true);
+    if (health.section !== "cancer" && !id) {
+      health.setSearch("");
+      health.setTopic("");
+    }
+  }
+  function switchEvidence(section: EvidenceSection) {
+    health.setSection(section);
+    health.setSearch("");
+    health.setTopic("");
+    health.setPlaying(false);
+    chooseEvidence("");
+  }
+  const live = panel === "live";
+  const obs = useObservations(
+    live ? focus : null,
+    radius,
+    sites,
+    initialLive ?? "air",
   );
   const browsing = panel === "nearby";
   const tracing = browsing && focus && !selected ? flow : null;
@@ -550,7 +646,17 @@ export function Atlas({
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
     rail.current?.scrollTo(0, 0);
-  }, [selected, panel, filter, focus, substance, tracing]);
+  }, [
+    selected,
+    panel,
+    filter,
+    focus,
+    substance,
+    tracing,
+    obs.station?.id,
+    health.section,
+    chosenEvidence,
+  ]);
   const results = useMemo(
     () => (query.trim() ? searchFor(query, annual, placeIndex, sites) : null),
     [query, annual, placeIndex, sites],
@@ -575,6 +681,7 @@ export function Atlas({
     setOrder("distance");
     setPlaying(false);
     if (next !== "compound") setCategory("");
+    if (next !== "evidence") health.setPlaying(false);
     setPanel(next);
     setSelected(null);
     setHover(null);
@@ -661,7 +768,8 @@ export function Atlas({
   useEffect(() => {
     if (initial) fly(initial);
     else if (example) globe.current?.fly(pittsburgh, 95);
-  }, [initial, example]);
+    else if (liveStart) globe.current?.fly(liveStart, 930 / 25);
+  }, [initial, example, liveStart]);
   useEffect(() => {
     if (pendingSite) return;
     const url = new URL(window.location.href);
@@ -677,6 +785,21 @@ export function Atlas({
     if (panel === "air" && pollutant)
       url.searchParams.set("pollutant", pollutant);
     else url.searchParams.delete("pollutant");
+    for (const key of ["evidence", "entry", "cancer", "diagnosis"])
+      url.searchParams.delete(key);
+    if (showingEvidence) {
+      url.searchParams.set("evidence", health.section);
+      if (chosenEvidence) url.searchParams.set("entry", chosenEvidence);
+      if (health.section === "cancer" && health.registry) {
+        if (health.site !== "all") url.searchParams.set("cancer", health.site);
+        url.searchParams.set("diagnosis", String(health.year));
+      }
+    }
+    if (live) {
+      url.searchParams.set("live", obs.medium);
+      const demo = Object.entries(livePlaces).find(([, p]) => p === focus);
+      if (demo) url.searchParams.set("example", demo[0]);
+    } else url.searchParams.delete("live");
     if (panel === "find" && !selected) url.searchParams.set("nearby", "1");
     else url.searchParams.delete("nearby");
     if (selected?.facility) {
@@ -707,6 +830,14 @@ export function Atlas({
     medium,
     substance,
     pendingSite,
+    live,
+    obs.medium,
+    showingEvidence,
+    chosenEvidence,
+    health.section,
+    health.year,
+    health.site,
+    health.registry,
     pollutant,
     panel,
     tracing,
@@ -768,6 +899,13 @@ export function Atlas({
     setLimit(40);
   }
   function locate(place: SearchPoint, r = 10) {
+    if (live) {
+      watchPlace(place, focus ? radius : 25);
+      return;
+    }
+    reportsAt(place, r);
+  }
+  function reportsAt(place: SearchPoint, r: number) {
     open("nearby");
     setFocus(place);
     setRadius(r);
@@ -777,6 +915,41 @@ export function Atlas({
     setYear(2024);
     setMedium("pounds");
     globe.current?.fly(place, 950 / r);
+  }
+  function watchPlace(place: SearchPoint | null, r = 25, m = obs.medium) {
+    open("live");
+    setFocus(place);
+    setQuery("");
+    setRadius(r);
+    obs.setMedium(m);
+    if (place) globe.current?.fly(place, 930 / r);
+  }
+  function fitLive(p: Point) {
+    globe.current?.fly(p, 930 / radius);
+  }
+  function inspectStation(station: Station) {
+    obs.inspect(station);
+    fitLive(station);
+    setMobile(true);
+    setHover(null);
+  }
+  function inspectMatch(m: Match) {
+    obs.setCandidate(m.id);
+    setMobile(true);
+    setHover(null);
+    if (obs.station) {
+      const lat = (obs.station.lat + m.lat) / 2;
+      const lng = (obs.station.lng + m.lng) / 2;
+      globe.current?.fly(
+        { lat, lng },
+        Math.min(350, 1300 / Math.max(1, m.miles)),
+      );
+    }
+    requestAnimationFrame(() =>
+      rail.current
+        ?.querySelector(".obs-candidate.chosen")
+        ?.scrollIntoView({ block: "nearest" }),
+    );
   }
   function startPath(m: PathMode, demo = false) {
     const site = selected?.facility;
@@ -911,7 +1084,7 @@ export function Atlas({
     window.setTimeout(() => setNotice(""), 5000);
   }
   function gps() {
-    open("find");
+    open(live ? "live" : "find");
     const token = lookupToken.current;
     const fail = () => {
       if (token !== lookupToken.current) return;
@@ -954,6 +1127,10 @@ export function Atlas({
         } else if (pinpoint) {
           setPinpoint(false);
           setMobile(true);
+        } else if (live && obs.station) {
+          obs.clear();
+          if (focus) globe.current?.fly(focus, 930 / radius);
+          setMobile(true);
         } else if (selected && substance) setSubstance("");
         else if (selected) {
           setSelected(null);
@@ -982,7 +1159,18 @@ export function Atlas({
       document.removeEventListener("keydown", keyboard);
       document.removeEventListener("fullscreenchange", fullscreen);
     };
-  }, [searching, selected, substance, pinpoint, panel, tracing]);
+  }, [
+    searching,
+    selected,
+    substance,
+    pinpoint,
+    panel,
+    tracing,
+    live,
+    obs,
+    focus,
+    radius,
+  ]);
   const controlModes = (
     <div
       className="media-tabs"
@@ -1059,7 +1247,11 @@ export function Atlas({
         "atlas-app " +
         (pinpoint ? "placing " : "") +
         (tracing ? "tracing " : "") +
-        (browsing || selected?.facility || panel === "find"
+        (showingEvidence ||
+        live ||
+        browsing ||
+        selected?.facility ||
+        panel === "find"
           ? "facility-mode "
           : "") +
         (floating ? "floating " : "") +
@@ -1077,12 +1269,33 @@ export function Atlas({
         facilityView={siteView}
         medium={tracing ?? medium}
         control={globe}
-        pins={tracing ? path.pins : pins}
+        pins={
+          showingEvidence
+            ? health.pins
+            : live
+              ? obs.pins
+              : tracing
+                ? path.pins
+                : pins
+        }
         selected={highlighted}
         focus={focus}
         radius={radius}
         night={night}
         onSelect={(pin) => {
+          if (showingEvidence) {
+            chooseEvidence(pin.id);
+            return;
+          }
+          if (live) {
+            const row = obs.rows.find(
+              (r) => r.station.id === pin.live?.station,
+            );
+            const match = obs.matches.find((m) => m.id === pin.live?.source);
+            if (row) inspectStation(row.station);
+            else if (match) inspectMatch(match);
+            return;
+          }
           if (tracing) {
             const row = path.traces.find((r) => r.pin === pin);
             if (row) showTrace(row);
@@ -1101,7 +1314,7 @@ export function Atlas({
             }
             return;
           }
-          if (tracing) {
+          if (showingEvidence || live || tracing) {
             if (window.innerWidth < 800) setMobile(false);
             return;
           }
@@ -1134,7 +1347,12 @@ export function Atlas({
           <button
             aria-label="Globe"
             className={
-              !filteredPanel && !compound && panel !== "index" && panel !== "air"
+              !showingEvidence &&
+              !live &&
+              !filteredPanel &&
+              !compound &&
+              panel !== "index" &&
+              panel !== "air"
                 ? "current"
                 : ""
             }
@@ -1160,12 +1378,35 @@ export function Atlas({
             <span>Wildlife</span>
           </button>
           <button
-            className={panel === "air" ? "air-tab current" : "air-tab"}
-            onClick={() => (panel === "air" ? close() : open("air"))}
-            aria-label="Air monitors"
+            aria-label="Health & cases"
+            title="Health & cases"
+            className={showingEvidence ? "current" : ""}
+            onClick={() => (showingEvidence ? close() : open("evidence"))}
           >
-            <RadioTower size={17} />
-            <span>Air monitors</span>
+            <HeartPulse size={17} />
+            <span>Health &amp; cases</span>
+          </button>
+          <button
+            className={live ? "live-tab current" : "live-tab"}
+            onClick={() =>
+              live
+                ? close()
+                : watchPlace(
+                    focus ??
+                      (selected
+                        ? {
+                            lat: selected.lat,
+                            lng: selected.lng,
+                            name: selected.name,
+                            kind: "pin",
+                          }
+                        : null),
+                  )
+            }
+            aria-label="Live readings"
+          >
+            <i aria-hidden="true" />
+            Live<span> readings</span>
           </button>
         </nav>
         <div
@@ -1236,6 +1477,13 @@ export function Atlas({
                   <button className="locate-action" onClick={() => open("air")}>
                     <RadioTower size={17} />
                     Browse air monitors <ArrowRight size={15} />
+                  </button>
+                  <button
+                    className="locate-action"
+                    onClick={() => watchPlace(null)}
+                  >
+                    <RadioTower size={17} />
+                    Live air and water readings <ArrowRight size={15} />
                   </button>
                   <h3>Explore a chemical</h3>
                   <div className="compound-list">
@@ -1344,7 +1592,9 @@ export function Atlas({
           " " +
           (home && hasReleases ? "overview" : "") +
           " " +
-          (selected || panel === "nearby" ? "has-selection" : "")
+          (selected || showingEvidence || live || panel === "nearby"
+            ? "has-selection"
+            : "")
         }
         aria-label="Map controls and evidence"
       >
@@ -1432,18 +1682,37 @@ export function Atlas({
               <button
                 className="text-button"
                 onClick={
-                  tracing
-                    ? () => {
-                        setFlow(null);
-                        if (focus) globe.current?.fly(focus, 950 / radius);
-                      }
-                    : compound
-                      ? () => open("index")
-                      : close
+                  showingEvidence && chosenEvidence
+                    ? () => chooseEvidence("")
+                    : live && obs.station
+                      ? () => {
+                          obs.clear();
+                          if (focus) fitLive(focus);
+                        }
+                      : tracing
+                        ? () => {
+                            setFlow(null);
+                            if (focus) globe.current?.fly(focus, 950 / radius);
+                          }
+                        : compound
+                          ? () => open("index")
+                          : close
                 }
               >
                 <ChevronLeft size={16} />{" "}
-                {tracing ? "Facilities" : compound ? "Chemical index" : "Globe"}
+                {showingEvidence && chosenEvidence
+                  ? health.section === "cases"
+                    ? "Cases"
+                    : health.section === "research"
+                      ? "Studies"
+                      : "United States"
+                  : live && obs.station
+                    ? "Stations"
+                    : tracing
+                      ? "Facilities"
+                      : compound
+                        ? "Chemical index"
+                        : "Globe"}
               </button>
               <button
                 className="mobile-only fold-button"
@@ -1540,8 +1809,75 @@ export function Atlas({
                 </button>
               </>
             )}
-            {panel === "find" && (
+            {showingEvidence && (
+              <HealthEvidence
+                view={health}
+                choose={chooseEvidence}
+                switchTo={switchEvidence}
+                nearby={(p, mode) => {
+                  const place = {
+                    name: p.location,
+                    lng: p.lng,
+                    lat: p.lat,
+                    kind: "pin" as const,
+                  };
+                  if (mode === "live") watchPlace(place, 25, "air");
+                  else reportsAt(place, 25);
+                }}
+                releases={(code) => {
+                  open("layers");
+                  setYear(2024);
+                  setMedium("pounds");
+                  changeScope(code);
+                  setActive(["releases"]);
+                }}
+                samples={() => {
+                  open("layers");
+                  setScope("");
+                  setActive(["pharma"]);
+                  globe.current?.fly({ lat: 44, lng: -85 }, 3.4);
+                }}
+              />
+            )}
+            {live && !focus && (
+              <MonitorSwitch medium={obs.medium} change={obs.setMedium} />
+            )}
+            {live && focus && (
+              <ObservationsPanel
+                o={obs}
+                focus={focus}
+                radius={radius}
+                resize={(r) => watchPlace(focus, r)}
+                change={() => watchPlace(null)}
+                move={dropPin}
+                inspect={inspectStation}
+                pick={inspectMatch}
+                fit={fitLive}
+                reports={() => reportsAt(focus, radius)}
+                annual={() => open("air")}
+                trace={() => {
+                  if (obs.station) {
+                    reportsAt({ ...obs.station, kind: "pin" }, radius);
+                    setFlow(obs.medium);
+                    path.start("", "");
+                  }
+                }}
+                siteError={siteError}
+                sitesReady={!!sites.length}
+                retrySites={() => retrySites((n) => n + 1)}
+              />
+            )}
+            {(panel === "find" || (live && !focus)) && (
               <Finder
+                live={live ? obs.medium : undefined}
+                liveExample={() =>
+                  watchPlace(
+                    obs.medium === "air"
+                      ? livePlaces.detroit
+                      : livePlaces.desmoines,
+                  )
+                }
+                monitor={() => watchPlace(null)}
                 demo={(mode) => startPath(mode, true)}
                 locate={locate}
                 gps={gps}
@@ -1685,6 +2021,11 @@ export function Atlas({
               ))}
             {browsing && !tracing && (
               <ReportingList
+                monitor={
+                  focus
+                    ? () => watchPlace(focus, Math.max(10, radius))
+                    : undefined
+                }
                 trace={startPath}
                 focus={focus}
                 county={county}
@@ -1946,17 +2287,25 @@ export function Atlas({
           </div>
         )}
       </aside>
+      {showingEvidence && !mobileOpen && <CancerPlayback view={health} />}
       {(!home || !hasReleases) && !mobileOpen && (
         <button
           className="mobile-only resume-map"
           onClick={() => setMobile(true)}
         >
           <span>
-            {tracing
-              ? "Wind & river controls"
-              : (selected?.name ??
-                compound?.name ??
-                filterForPanel(panel, filter, county?.name || focus?.name))}
+            {showingEvidence
+              ? (health.selected?.name ??
+                {
+                  cancer: "Cancer incidence",
+                  cases: "Landmark cases",
+                  research: "Reproductive health",
+                }[health.section])
+              : tracing
+                ? "Wind & river controls"
+                : (selected?.name ??
+                  compound?.name ??
+                  filterForPanel(panel, filter, county?.name || focus?.name))}
           </span>
           <ChevronDown size={16} />
         </button>
@@ -2152,11 +2501,25 @@ export function Atlas({
         >
           <div
             className="eyebrow"
-            style={{ color: layers[hover.pin.layer].color }}
+            style={{
+              color: hover.pin.evidence?.color ?? layers[hover.pin.layer].color,
+            }}
           >
-            {hover.pin.facility
-              ? "Reporting facility"
-              : layers[hover.pin.layer].label}{" "}
+            {hover.pin.evidence
+              ? {
+                  cancer: "Cancer incidence",
+                  research: "Published study",
+                  cases: "Legal milestone",
+                }[hover.pin.evidence.section]
+              : hover.pin.live
+                ? hover.pin.live.source
+                  ? "Inventory facility"
+                  : hover.pin.live.medium === "water"
+                    ? "USGS water"
+                    : "Preliminary air"
+                : hover.pin.facility
+                  ? "Reporting facility"
+                  : layers[hover.pin.layer].label}{" "}
             · {hover.pin.period}
           </div>
           <b>{hover.pin.name}</b>
@@ -2173,7 +2536,9 @@ export function Atlas({
                 ? shortMass(mass(hover.pin, medium)) + " · " + media[medium]
                 : hover.pin.location + " · " + hover.pin.value}
           </p>
-          {!hover.pin.chemical && <SummaryTag pin={hover.pin} />}
+          {!hover.pin.evidence && !hover.pin.live && !hover.pin.chemical && (
+            <SummaryTag pin={hover.pin} />
+          )}
           {hover.pin.compounds.length > 0 && (
             <span>
               {hover.pin.area && !hover.pin.chemical && medium !== "pounds"
@@ -2184,7 +2549,7 @@ export function Atlas({
           )}
         </div>
       )}
-      {((!pins.length && !browsing) || notice) && (
+      {((!showingEvidence && !live && !pins.length && !browsing) || notice) && (
         <div className="atlas-notice">
           {notice ||
             (active.length

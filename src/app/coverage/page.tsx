@@ -12,6 +12,27 @@ export const metadata = {
 };
 const layers = [
   [
+    "3 hours",
+    "Hourly air readings",
+    "The map checks the last three completed hours of preliminary AirNow reports. Each pollutant gets its own observation time. A late report may fall outside this window.",
+    "Check Detroit air",
+    "/?live=air&example=detroit",
+  ],
+  [
+    "7 days",
+    "Water station readings",
+    "The map shows the latest available USGS reading per site and parameter within the past week. Look for the sample time and any provisional flag. Coverage varies by season.",
+    "Check Des Moines water",
+    "/?live=water&example=desmoines",
+  ],
+  [
+    "93,311",
+    "Air emissions sites",
+    "The 2023 EPA National Emissions Inventory provides 716,925 positive annual estimates across 12 selected categories at sites with mapped coordinates. Some sites also appear in other inventories.",
+    "Compare nearby sources",
+    "/?live=air",
+  ],
+  [
     "15,942",
     "Reporting facilities",
     "U.S. sites with positive reported releases in 2024. There are 54,666 facility and chemical combinations across 518 chemicals and categories.",
@@ -62,7 +83,7 @@ const layers = [
   ],
   [
     "1,925",
-    "Outdoor air stations",
+    "Air stations with annual data",
     "EPA AirData provides 5,712 annual summaries for 26 pollutants across these stations in 2024. Coverage differs by pollutant and location.",
     "Find a monitor",
     "/?air=1",
@@ -89,7 +110,7 @@ export default function CoveragePage() {
       <SectionIntro
         eyebrow="Data coverage"
         title="What’s on the globe?"
-        body="Most records cover the United States. The globe combines annual reports, selected samples and studies from different years. A blank spot may mean no one sampled there or that records are missing."
+        body="The globe focuses on U.S. records. Recent readings refresh every 10 minutes while the view is open. Stations report on their own schedules. A blank spot can mean no monitor, a delayed report or a gap in coverage."
       />
       <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {layers.map(([count, title, detail, label, href]) => (

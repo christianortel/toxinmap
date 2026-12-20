@@ -3,7 +3,7 @@ import { SectionIntro } from "@/components/section-intro";
 export const metadata = {
   title: "Privacy",
   description:
-    "How ToxinMap handles location, searches, forecasts, map imagery and hosting logs.",
+    "How ToxinMap handles location, station lookups, searches, forecasts, map imagery and hosting logs.",
   alternates: { canonical: "/privacy" },
 };
 export default function PrivacyPage() {
@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       <SectionIntro
         eyebrow="Privacy"
         title="Your location and privacy"
-        body="Effective July 17, 2026. You can explore without an account. ToxinMap requests your location only when you choose a location control. Your browser manages permission."
+        body="Updated December 20, 2026. You can explore without an account. ToxinMap requests your location only when you choose a location control. Your browser manages permission."
       />
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="surface-panel p-6">
@@ -24,6 +24,38 @@ export default function PrivacyPage() {
             requested map view. Browser coordinates are not attached to an
             account or public profile. Do not enter private medical, legal, or
             identifying information into search.
+          </p>
+        </section>
+        <section className="surface-panel p-6">
+          <h2 className="font-serif text-2xl text-white">
+            Looking up recent readings
+          </h2>
+          <p className="mt-3 body-md">
+            Your browser rounds the search center to 0.1° of latitude and
+            longitude. It sends this approximate position and the radius to
+            ToxinMap in the request body, keeping them out of the readings URL.
+            Your browser computes distances from the original pin.
+          </p>
+          <p className="mt-3 body-md">
+            The readings view checks for updates every 10 minutes while open.
+            ToxinMap can reuse regional results for up to three minutes.
+            Downloading a CSV saves a copy on your device.
+          </p>
+        </section>
+        <section className="surface-panel p-6">
+          <h2 className="font-serif text-2xl text-white">
+            What monitoring agencies receive
+          </h2>
+          <p className="mt-3 body-md">
+            ToxinMap retrieves national files from EPA AirNow without sending
+            your search terms or coordinates. For water readings, ToxinMap sends
+            the U.S. Geological Survey a rectangle around the rounded search
+            area and can request details for public station IDs. Your browser
+            compares facility inventories with station locations on your device.
+          </p>
+          <p className="mt-3 body-md">
+            Opening an agency link takes you directly to that provider. Its
+            website can receive your IP address and the record you selected.
           </p>
         </section>
         <section className="surface-panel p-6">

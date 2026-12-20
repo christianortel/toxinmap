@@ -9,11 +9,14 @@ import { layers, places, type Pin, type Medium } from "./atlas-records";
 import { annotate, paintReleases } from "./release-light";
 import type { FlowScene } from "./transport";
 import { flowMarkers } from "./transport-paint";
+import { paintEvidence } from "./health-map";
+import { paintObservations } from "../observations/paint";
 
 export type Hit = {
   x: number;
   y: number;
   pin: Pin;
+  region?: Path2D;
   label?: { x: number; y: number; w: number; h: number };
 };
 export type Boundaries = [number, number][][][];
@@ -192,8 +195,11 @@ export function paintOverlay(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, f.width, f.height);
   boundaries(ctx, f, lines);
+  if (pins[0]?.evidence) return paintEvidence(ctx, f, pins, hovered);
   if (focus && !selected) searchBoundary(ctx, f, focus, radius);
   if (scene && focus) return flowMarkers(ctx, f, scene, focus, pins, hovered);
+  if (pins[0]?.live && focus)
+    return paintObservations(ctx, f, pins, focus, hovered);
   const hits: Hit[] = [];
   const lights: Hit[] = [];
   const boxes: number[][] = [];

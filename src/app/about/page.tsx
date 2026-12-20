@@ -27,10 +27,22 @@ const steps = [
     "/?example=pittsburgh&flow=water",
   ],
   [
-    "Look for measurements",
-    "Compare annual reports with outdoor air measurements or individual water samples. Match the chemical, year and units before drawing conclusions.",
-    "Find an air monitor",
+    "Check recent measurements",
+    "Choose air or water, then open a station. Read the time and units for each result. Download a CSV of the filtered readings to keep a dated copy.",
+    "Check nearby stations",
+    "/?live=air",
+  ],
+  [
+    "Compare air over a year",
+    "Use EPA AirData to compare annual averages for the same pollutant at different monitors. Check how each average was calculated.",
+    "Find annual averages",
     "/?air=1",
+  ],
+  [
+    "Investigate a water reading",
+    "Try the Des Moines River. A nitrate plus nitrite reading combines two forms of nitrogen. Compare nearby annual discharge reports and see which mapped river paths pass near the station.",
+    "Explore Des Moines",
+    "/?live=water&example=desmoines",
   ],
 ];
 export default function AboutPage() {
@@ -62,8 +74,9 @@ export default function AboutPage() {
         <p className="body-md">
           The globe focuses on U.S. records. Some chemicals have no nearby
           monitoring, and many facilities fall outside federal reporting
-          requirements. The latest release reports here cover 2024. An empty
-          area cannot establish that the air or water is safe.
+          requirements. The map compares recent readings with annual inventories
+          from 2023 and 2024. A facility may have changed operations since then.
+          An empty area cannot establish that the air or water is safe.
         </p>
         <div className="mt-6 flex flex-wrap gap-5">
           <Link href="/coverage" className="guide-link">

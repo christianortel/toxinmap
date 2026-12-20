@@ -30,6 +30,9 @@ import { PathEntry } from "./pathways";
 import type { PathMode } from "@/lib/map/transport";
 
 export function Finder({
+  live,
+  liveExample,
+  monitor,
   demo,
   locate,
   gps,
@@ -40,6 +43,9 @@ export function Finder({
   center,
   placeError,
 }: {
+  live?: PathMode;
+  liveExample: () => void;
+  monitor: () => void;
   demo: (mode: PathMode) => void;
   locate: (p: SearchPoint) => void;
   gps: () => void;
@@ -54,12 +60,27 @@ export function Finder({
   const hits = searchPlaces(query, points);
   return (
     <>
-      <div className="eyebrow">Facility finder · 2024</div>
-      <h2>What’s near me?</h2>
-      <p>
-        Choose a place to see what nearby facilities reported to EPA and trace
-        possible paths through wind and rivers.
-      </p>
+      {live ? (
+        <>
+          <div className="eyebrow">Monitoring stations</div>
+          <h2>Live readings</h2>
+          <p>
+            Find recent{" "}
+            {live === "air" ? "air pollutants" : "water measurements"} near a
+            place. The service receives coordinates rounded to 0.1 degrees.
+            Station times and coverage vary.
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="eyebrow">Facility finder · 2024</div>
+          <h2>What’s near me?</h2>
+          <p>
+            Choose a place to see what nearby facilities reported to EPA and
+            trace possible paths through wind and rivers.
+          </p>
+        </>
+      )}
       <label className="index-search">
         <Search size={16} />
         <input
@@ -115,10 +136,23 @@ export function Finder({
         <Crosshair size={17} />
         Search the map center <ArrowRight size={15} />
       </button>
-      <div className="flow-demo">
-        <b>Try an example · Pittsburgh, PA</b>
-        <PathEntry trace={demo} />
-      </div>
+      {live ? (
+        <button className="obs-demo" onClick={liveExample}>
+          Try{" "}
+          {live === "air" ? "Detroit air monitors" : "Des Moines water sensors"}{" "}
+          <ArrowRight size={15} />
+        </button>
+      ) : (
+        <>
+          <button className="obs-demo" onClick={monitor}>
+            Live air and water readings <ArrowRight size={15} />
+          </button>
+          <div className="flow-demo">
+            <b>Try an example · Pittsburgh, PA</b>
+            <PathEntry trace={demo} />
+          </div>
+        </>
+      )}
       <p className="local-note">
         Location access is optional. Distances are calculated in your browser. A
         city or ZIP uses a Census reference point. Detailed satellite imagery
@@ -129,6 +163,7 @@ export function Finder({
 }
 
 export function ReportingList({
+  monitor,
   trace,
   focus,
   county,
@@ -178,6 +213,7 @@ export function ReportingList({
   other: false | "records" | "air";
   airCount: number;
   setOther: (on: false | "records" | "air") => void;
+  monitor?: () => void;
   otherCount: number;
   children: ReactNode;
   movePin: () => void;
@@ -260,6 +296,11 @@ export function ReportingList({
               </button>
             ))}
           </div>
+          {monitor && (
+            <button className="obs-demo" onClick={monitor}>
+              Live air and water readings <ArrowRight size={15} />
+            </button>
+          )}
           <PathEntry trace={trace} />
           <div className="record-types">
             <button onClick={() => setOther(false)} aria-pressed={!other}>

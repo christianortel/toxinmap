@@ -35,6 +35,28 @@ export default async function HomePage({
   }
   return (
     <Atlas
+      initialEvidence={
+        query.evidence === "cancer" ||
+        query.evidence === "research" ||
+        query.evidence === "cases"
+          ? query.evidence
+          : undefined
+      }
+      initialEntry={typeof query.entry === "string" ? query.entry : undefined}
+      initialCancer={
+        typeof query.cancer === "string" ? query.cancer : undefined
+      }
+      initialDiagnosis={Number(query.diagnosis)}
+      initialLive={
+        query.live === "air" || query.live === "water" ? query.live : undefined
+      }
+      liveExample={
+        query.example === "desmoines" ||
+        query.example === "detroit" ||
+        query.example === "philadelphia"
+          ? query.example
+          : undefined
+      }
       initialAir={query.air === "1"}
       initialPollutant={
         typeof query.pollutant === "string" ? query.pollutant : undefined

@@ -1,0 +1,354 @@
+.atlas-app .health-panel {
+  --green: #85eed1;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.55;
+  color: #c6d1df;
+  padding-bottom: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-app .health-panel .health-kicker {
+  font-size: 10.5px;
+  line-height: 1.5;
+  font-weight: 650;
+  letter-spacing: 0.095em;
+  text-transform: uppercase;
+  color: var(--green);
+  margin: 16px 0 6px;
+}
+.atlas-app .health-panel h2 {
+  color: white;
+  font-size: 25px;
+  line-height: 1.12;
+  letter-spacing: -0.038em;
+  font-weight: 570;
+  margin: 6px 0 14px;
+}
+.atlas-app .health-panel h3 {
+  color: #f4f6fd;
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.38;
+  margin: 16px 0 5px;
+}
+.atlas-app .health-panel p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #c6d1df;
+  margin: 8px 0 11px;
+}
+.atlas-app .health-panel strong {
+  color: #f6fbff;
+  font-weight: 600;
+}
+.health-tabs,
+.health-selects,
+.health-rate,
+.health-time,
+.health-scale,
+.health-panel a,
+.atlas-app .health-link,
+.atlas-app .health-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.health-tabs {
+  background: #010711ac;
+  padding: 4px;
+  border: 1px solid #ffffff1c;
+  border-radius: 11px;
+  gap: 1px;
+}
+.atlas-app .health-tabs button {
+  flex: 1;
+  justify-content: center;
+  font-weight: 550;
+  min-height: 34px;
+  color: #bfccdb;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.atlas-app .health-tabs button[aria-pressed="true"] {
+  background: #26473f;
+  color: #abffe8;
+}
+.atlas-app .health-panel select,
+.atlas-app .health-panel input[type="search"] {
+  background: #141f2e;
+  color: white;
+  border: 1px solid #ffffff2e;
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  text-overflow: ellipsis;
+  color-scheme: dark;
+}
+.health-selects > select:first-child {
+  flex: 1;
+}
+.health-selects > select:last-child {
+  flex: 1.16;
+}
+.health-chart,
+.health-insight {
+  margin: 12px 0;
+  background: linear-gradient(155deg, #15303488, #0a1624aa);
+  border: 1px solid #97e1d225;
+  border-radius: 13px;
+  padding: 14px;
+}
+.health-rate {
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.health-rate span {
+  display: block;
+  color: var(--green);
+  font-weight: 620;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.health-rate > div:nth-child(2) {
+  text-align: right;
+}
+.atlas-app .health-rate strong {
+  display: block;
+  font-size: clamp(24px, 2.3vw, 36px);
+  font-weight: 530;
+  letter-spacing: -0.045em;
+  color: var(--green);
+  line-height: 1.22;
+}
+.atlas-app .health-rate > div:nth-child(2) :is(span, strong) {
+  color: #afcafc;
+}
+.atlas-app .health-chart p,
+.atlas-app .health-county p {
+  font-size: 12px;
+  margin: 6px 0 0;
+  line-height: 1.48;
+}
+.health-trend {
+  display: block;
+  width: 100%;
+  margin: 10px 0 6px;
+}
+.health-trend text {
+  font: 11px system-ui;
+  fill: #b1c2d5;
+}
+.health-time {
+  gap: 3px;
+}
+.atlas-app .health-time button {
+  width: 28px;
+  height: 34px;
+  flex: none;
+  justify-content: center;
+  color: #c0e4de;
+}
+.atlas-app .health-time button:first-child {
+  color: #0b2231;
+  background: var(--green);
+  border-radius: 50%;
+  height: 28px;
+}
+.atlas-app .health-time button:disabled {
+  opacity: 0.4;
+}
+.atlas-app .health-time input {
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+.health-scale {
+  font-size: 12px;
+  line-height: 1.2;
+}
+.health-scale div {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 4px;
+  height: 8px;
+}
+.health-scale i {
+  flex: 1;
+}
+.atlas-app .health-panel p.health-note {
+  padding: 5px 0 5px 11px;
+  color: #dcd3c9;
+  border-left: 2px solid #faa679;
+}
+.atlas-app .health-panel details,
+.health-panel footer,
+.health-county {
+  border-top: 1px solid #ffffff22;
+  margin-top: 15px;
+}
+.atlas-app .health-panel summary {
+  padding-top: 14px;
+  color: white;
+  cursor: pointer;
+  font-weight: 500;
+}
+.atlas-app .health-panel a {
+  color: var(--green);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 6px 0;
+}
+.health-panel svg:not(.health-trend) {
+  flex: none;
+}
+.atlas-app .health-panel .health-link,
+.atlas-app .health-panel .health-row {
+  display: flex;
+  width: 100%;
+  color: #e8f5ff;
+  text-align: left;
+  padding: 11px 0;
+  font-size: 13px;
+  margin: 0;
+  border-bottom: 1px solid #ffffff19;
+  line-height: 1.45;
+}
+.atlas-app .health-panel .health-link svg:first-child {
+  color: var(--green);
+}
+.atlas-app .health-panel :is(.health-row, .health-link) svg:last-child {
+  margin-left: auto;
+  opacity: 0.75;
+}
+.atlas-app .health-panel .health-row {
+  align-items: baseline;
+  gap: 11px;
+}
+.atlas-app .health-panel .health-row small {
+  display: block;
+  color: #a7b6cc;
+  font-size: 12px;
+  margin: 3px 0 0;
+}
+.atlas-app .health-panel :is(.health-link, .health-row, a, summary):hover {
+  color: var(--green);
+  text-decoration: underline;
+}
+.atlas-app .health-insight .health-kicker:first-child {
+  margin-top: 0;
+}
+@media (min-width: 800px) and (max-width: 1399px) {
+  .atlas-app .atlas-header nav.atlas-tabs {
+    gap: 16px;
+    font-size: 13px;
+  }
+  .atlas-app .atlas-header {
+    gap: 20px;
+  }
+  .atlas-app .atlas-header .atlas-about span {
+    display: none;
+  }
+}
+@media (min-width: 800px) and (max-width: 1160px) {
+  .atlas-app .atlas-header nav.atlas-tabs button span {
+    display: none;
+  }
+}
+@media (max-width: 799px) {
+  .atlas-app .health-panel select,
+  .atlas-app .health-panel input[type="search"] {
+    font-size: 16px;
+  }
+  .atlas-app .health-panel .health-selects {
+    flex-wrap: wrap;
+  }
+  .atlas-app .health-panel .health-selects select {
+    flex: 1 1 135px;
+  }
+  .atlas-app .atlas-rail.has-selection.open:has(.health-panel) {
+    max-height: 66dvh;
+  }
+  .atlas-app .health-rate strong {
+    font-size: 28px;
+  }
+}
+@media (max-width: 375px) {
+  .atlas-app .atlas-header .atlas-brand span {
+    display: none;
+  }
+}
+
+@media (min-width: 376px) and (max-width: 410px) {
+  .atlas-app .atlas-header .atlas-brand {
+    font-size: 19px;
+    gap: 5px;
+  }
+  .atlas-app .atlas-header {
+    column-gap: 8px;
+    padding-inline: 12px;
+  }
+}
+.health-rate:has(> div:nth-child(2)) span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  border-top: 2px solid;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.health-rate > div:nth-child(2) span::before {
+  border-top-style: dashed;
+}
+
+@media (max-width: 799px) {
+  .atlas-app .health-playback {
+    position: absolute;
+    bottom: calc(89px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(94vw, 450px);
+    background: #09121df7;
+    border: 1px solid #ffffff33;
+    border-radius: 15px;
+    display: block;
+    padding: 10px 16px 12px;
+    --green: #8fe6ce;
+    z-index: 5;
+    text-align: center;
+    font-size: 12px;
+  }
+  .health-playback > div:first-child {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .health-playback .health-time {
+    gap: 11px;
+    margin: 4px 0;
+  }
+  .health-playback .health-time strong {
+    font-size: 17px;
+    color: var(--green);
+  }
+  .health-playback .health-time input {
+    height: 34px;
+  }
+  .atlas-app .health-playback ~ .globe-tools {
+    bottom: calc(203px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 799px) and (max-height: 700px) {
+  .atlas-app .health-playback ~ .globe-tools {
+    display: none;
+  }
+  .atlas-app .health-playback {
+    bottom: calc(69px + env(safe-area-inset-bottom));
+    padding-block: 6px;
+  }
+}
