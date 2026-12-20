@@ -22,16 +22,6 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   devIndicators: false,
   outputFileTracingRoot: process.cwd(),
-  async redirects() {
-    return [
-      {
-        source: "/:path*",
-        has: [{ type: "host", value: "toxinmap\\.com" }],
-        destination: "https://www.toxinmap.com/:path*",
-        permanent: true,
-      },
-    ];
-  },
   poweredByHeader: false,
   env: {
     NEXT_PUBLIC_CESIUM_BASE_URL:
