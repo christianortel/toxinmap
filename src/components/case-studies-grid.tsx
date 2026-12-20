@@ -10,7 +10,8 @@ import type { CaseStudyRecord } from "@/types/data";
 export function CaseStudiesGrid() {
   const { data, error, isLoading } = useQuery({
     queryKey: ["case-studies"],
-    queryFn: () => fetchJson<CaseStudyRecord[]>("/api/case-studies"),
+    queryFn: ({ signal }) =>
+      fetchJson<CaseStudyRecord[]>("/api/case-studies", { signal }),
   });
 
   if (isLoading) {
@@ -26,7 +27,7 @@ export function CaseStudiesGrid() {
     return (
       <ErrorState
         title="Case study registry unavailable"
-        body="The mock case-study feed could not be loaded. The API route is present, but the current request failed."
+        body="The case-study feed could not be loaded. Check the application connection and try again."
       />
     );
   }

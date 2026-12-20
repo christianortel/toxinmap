@@ -1,10 +1,11 @@
 export const siteConfig = {
   name: "toxinmap.com",
-  tagline: "A U.S. toxin map.",
+  tagline: "See what is nearby. Follow the evidence.",
   description:
-    "A U.S.-first toxin map for exploring toxic releases, PFAS context, wastewater pathways, and modeled contamination signals near real places.",
+    "A global-horizon, U.S.-first atlas connecting reproductive-health research with reported industrial releases, PFAS and wastewater pathways, power infrastructure, and legal history across place and time.",
   navigation: [
     { href: "/", label: "Map" },
+    { href: "/coverage", label: "Coverage" },
     { href: "/sources", label: "Sources" },
     { href: "/methodology", label: "Methodology" },
     { href: "/case-studies", label: "Case Studies" },

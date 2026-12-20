@@ -6,9 +6,9 @@ export const EARTH_RADIUS_METERS = 6_371_000;
 export const HOME_VIEW = {
   lng: -96.2,
   lat: 37.9,
-  height: 3_900_000,
+  height: 5_550_000,
   headingDeg: 6,
-  pitchDeg: -52,
+  pitchDeg: -58,
 };
 
 const MIN_CLOSE_INSPECTION_HEIGHT = 220_000;

@@ -20,8 +20,8 @@ export default function SourcesPage() {
         <div className="surface-panel-soft p-5">
           <p className="eyebrow mb-3">Replacement-ready</p>
           <p className="body-sm">
-            Each registry entry is structured so EPA, ATSDR, and USGS ETL outputs can replace mock
-            records later without a redesign of the sources page or the explorer drawer.
+            EPA, ATSDR, USGS, and supporting research sources are normalized into a shared
+            provenance model so every mapped record can retain its origin, cadence, and caveats.
           </p>
         </div>
         <div className="surface-panel-soft p-5">

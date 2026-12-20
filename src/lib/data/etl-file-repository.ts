@@ -886,6 +886,8 @@ function buildPowerPlantEntities(
 function buildAirToxicsRegionEntities(entities: ExplorerEntity[]) {
   const candidateEntities = entities.filter(
     (entity) =>
+      Number.isFinite(entity.coordinates[0]) &&
+      Number.isFinite(entity.coordinates[1]) &&
       entity.signalFamilies.includes("air-toxics") &&
       ["industrial-sites", "legal-markers", "power-plants", "hazardous-sites"].includes(entity.layerId),
   );
@@ -1115,6 +1117,10 @@ function buildAirToxicsRegionEntities(entities: ExplorerEntity[]) {
 
 function buildReproductiveRegionEntities(entities: ExplorerEntity[]) {
   const candidateEntities = entities.filter((entity) => {
+    if (!Number.isFinite(entity.coordinates[0]) || !Number.isFinite(entity.coordinates[1])) {
+      return false;
+    }
+
     const relevantChemicalContext =
       entity.chemicalMarkers.includes("pfas") ||
       entity.chemicalMarkers.includes("plasticizers") ||
@@ -1376,6 +1382,10 @@ function buildReproductiveRegionEntities(entities: ExplorerEntity[]) {
 
 function buildSentinelSpeciesEntities(entities: ExplorerEntity[]) {
   const candidateEntities = entities.filter((entity) => {
+    if (!Number.isFinite(entity.coordinates[0]) || !Number.isFinite(entity.coordinates[1])) {
+      return false;
+    }
+
     const waterLinked =
       entity.tags.includes("downstream") ||
       entity.tags.includes("drinking-water") ||
@@ -1512,12 +1522,12 @@ function buildSentinelSpeciesEntities(entities: ExplorerEntity[]) {
         radiusKm: 125,
         layerGroup: "wildlife",
         layerId: "sentinel-species",
-        category: "Sentinel record",
-        subcategory: "Ecological warning region",
+        category: "Ecological context",
+        subcategory: "Derived ecological warning region",
         locationLabel,
         summary: `Ecological warning region synthesized from ${bucket.pfasCount} PFAS-linked, ${bucket.wastewaterCount} wastewater-linked, and ${bucket.hazardCount} hazard-linked records with direct-sampling presence in the current atlas output.`,
         whyThisAppears:
-          "This appears because wildlife-sentinel concern is more defensible as literature-backed ecological warning context tied to real water, hazard, and PFAS systems than as a fake species-observation feed.",
+          "This appears because literature-backed ecological warning context can be tied to real water, hazard, and PFAS systems without presenting generated regions as species observations.",
         dateLabel: `${bucket.yearStart}-${bucket.yearEnd}`,
         yearStart: bucket.yearStart,
         yearEnd: bucket.yearEnd,

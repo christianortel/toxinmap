@@ -24,7 +24,8 @@ function scoreText(haystack: string, needle: string) {
 
 const searchSourceBoosts: Partial<Record<string, number>> = {
   "usgs-pfas": 42,
-  "atsdr-pfas": 38,
+  "usgs-pfas-tapwater": 42,
+  "atsdr-pfas-sites": 38,
   "epa-npdes": 34,
   "usgs-pharma": 32,
   "epa-sems": 28,
@@ -108,7 +109,7 @@ function getGenericFootprintPenalty(entity: ExplorerEntity, titleScore: number, 
 
 function getSearchReasonLabel(entity: ExplorerEntity) {
   if (entity.sourceIds.includes("usgs-pfas")) return "USGS PFAS sampling";
-  if (entity.sourceIds.includes("atsdr-pfas")) return "ATSDR PFAS site";
+  if (entity.sourceIds.includes("atsdr-pfas-sites")) return "ATSDR PFAS site";
   if (entity.sourceIds.includes("epa-npdes")) return "NPDES wastewater record";
   if (entity.sourceIds.includes("usgs-pharma")) return "USGS pharmaceutical sampling";
   if (entity.sourceIds.includes("epa-sems")) return "EPA cleanup-linked hazard record";

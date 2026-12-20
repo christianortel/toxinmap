@@ -26,7 +26,7 @@ export const sourceImplementationRoleLabels: Record<SourceImplementationRole, st
 
 export const sourceImplementationRoleDescriptions: Record<SourceImplementationRole, string> = {
   "primary-operational":
-    "This source is part of the intended live toxinmap data pipeline when public downloads and ETL are available.",
+    "This source has a direct-ingest path in toxinmap. Coverage still depends on the latest completed import and the geographic limits disclosed for each layer.",
   "methodology-reference":
     "This source shapes toxinmap behavior, categories, and layer logic, but toxinmap rebuilds the map from upstream official or citable datasets where possible.",
   "reference-benchmark":
@@ -39,6 +39,28 @@ export const programTierOrder: SourceProgramTier[] = [
   "Global / V2 Planned",
 ];
 
+const sourceIdToSlug = new Map(mockSources.map((source) => [source.id, source.slug]));
+const sourceSlugToId = new Map(mockSources.map((source) => [source.slug, source.id]));
+const legacySourceIdAliases = new Map([
+  ["usgs-pfas", "usgs-pfas-tapwater"],
+  ["atsdr-pfas", "atsdr-pfas-sites"],
+]);
+
+/** Resolve the public source identifier used by entities to the persisted registry slug. */
+export function getSourceRegistrySlug(sourceIdOrSlug: string) {
+  const canonicalId = legacySourceIdAliases.get(sourceIdOrSlug) ?? sourceIdOrSlug;
+  return sourceIdToSlug.get(canonicalId) ?? canonicalId;
+}
+
+/** Resolve a persisted registry slug back to the canonical public source identifier. */
+export function getCanonicalSourceId(sourceIdOrSlug: string) {
+  return (
+    legacySourceIdAliases.get(sourceIdOrSlug) ??
+    sourceSlugToId.get(sourceIdOrSlug) ??
+    sourceIdOrSlug
+  );
+}
+
 export function getSourceMap() {
   return Object.fromEntries(mockSources.map((source) => [source.id, source]));
 }
@@ -49,13 +71,13 @@ export function getSourcesGroupedByTier(entries: SourceRegistryEntry[]) {
       tier,
       title:
         tier === "US V1 Core"
-          ? "U.S. core architecture"
+          ? "U.S. operational and core sources"
           : tier === "Literature / Editorial"
             ? "Literature and editorial scaffolding"
             : "Global and V2 placeholders",
       description:
         tier === "US V1 Core"
-          ? "Primary source families planned for early U.S. launch logic."
+          ? "Primary U.S. source families used by current direct-ingest paths or retained as explicitly labeled coverage dependencies."
           : tier === "Literature / Editorial"
             ? "Carefully labeled context layers where formal public spatial coverage is incomplete."
             : "Future-facing structures kept visible so the data model can scale without redesign.",

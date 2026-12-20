@@ -1,6 +1,10 @@
-import { and, count, desc, eq, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { explorerLayerDefinitions } from "@/content/explorer-data";
-import { db } from "@/db/client";
+import {
+  getDb,
+  isCloudflareRequest,
+  isDatabaseConfigured,
+} from "@/db/client";
 import {
   hazardousSites,
   healthConcernContext,
@@ -32,19 +36,22 @@ import {
   sanitizeChemicalHighlights,
   sanitizeChemicalMarkers,
   sanitizeSignalFamilies,
+  toDatabaseEvidenceType,
   withExplorerDefaults,
 } from "@/lib/data/adapters";
-import { ensureSourceRegistrySeeded } from "@/lib/data/bootstrap";
 import {
   getChemicalMarkerLabel,
   getSignalFamilyLabel,
 } from "@/lib/data/chemistry";
 import {
-  buildDerivedContextEntitiesFromBaseEntities,
   getEtlFileEntities,
   getEtlFileEntitiesForLayers,
   getEtlFileIndustrialReleaseRecords,
-} from "@/lib/data/etl-file-repository";
+} from "@/lib/data/bundled-fallback-repository";
+import {
+  buildDerivedContextEntitiesFromBaseEntities,
+  buildDerivedContextEntityById,
+} from "@/lib/data/derived-context-repository";
 import { getDistanceMiles } from "@/lib/data/geo";
 import type {
   ParsedCaseStudyQuery,
@@ -58,6 +65,10 @@ import {
   getVisibleExplorerEntities,
 } from "@/lib/map/entity-transforms";
 import { getLayerDefinition } from "@/lib/map/layer-registry";
+import {
+  getCanonicalSourceId,
+  getSourceRegistrySlug,
+} from "@/lib/data/source-registry";
 import type { CaseStudyRecord, EvidenceType, LayerGroup } from "@/types/data";
 import type {
   ExplorerCameraBand,
@@ -108,6 +119,12 @@ type DatabaseEntityFocusOptions = {
   cameraBand: ExplorerCameraBand;
   focusCoordinates: [number, number] | null;
   selectedEntityId: string | null;
+  directEntityId?: string | null;
+  resultLimit?: number | null;
+  focusRadiusMiles?: number | null;
+  broadScaleOrdering?: "priority" | "stable";
+  entityQuery?: EntityQuery;
+  ignoreConfiguredLayerLimit?: boolean;
 };
 
 type ToxinmapRepositoryCache = typeof globalThis & {
@@ -117,6 +134,12 @@ type ToxinmapRepositoryCache = typeof globalThis & {
   __toxinmapDatabaseDerivedEntitiesLoadedAt?: number;
   __toxinmapMergedEntitiesCache?: Promise<ExplorerEntity[]>;
   __toxinmapMergedEntitiesLoadedAt?: number;
+  __toxinmapResolvedDerivedEntities?: ExplorerEntity[];
+  __toxinmapResolvedDerivedEntitiesLoadedAt?: number;
+  __toxinmapDerivedEntityIndex?: Map<
+    string,
+    { entity: ExplorerEntity; loadedAt: number }
+  >;
 };
 
 type EntityQuery = ParsedEntityQuery;
@@ -132,11 +155,40 @@ function getToxinmapRepositoryCache() {
 }
 
 function isDatabaseReady() {
-  return Boolean(db);
+  return isDatabaseConfigured();
 }
 
 function getRepositoryCacheTtlMs() {
   return 30_000;
+}
+
+function rememberDerivedEntities(entities: ExplorerEntity[]) {
+  if (!entities.length) return;
+  const cache = getToxinmapRepositoryCache();
+  cache.__toxinmapDerivedEntityIndex ??= new Map();
+  const now = Date.now();
+  for (const entity of entities) {
+    if (mapViewDerivedLayerIds.has(entity.layerId)) {
+      cache.__toxinmapDerivedEntityIndex.set(entity.id, { entity, loadedAt: now });
+    }
+  }
+
+  if (cache.__toxinmapDerivedEntityIndex.size > 256) {
+    const entries = Array.from(cache.__toxinmapDerivedEntityIndex.entries()).sort(
+      (left, right) => right[1].loadedAt - left[1].loadedAt,
+    );
+    cache.__toxinmapDerivedEntityIndex = new Map(entries.slice(0, 192));
+  }
+}
+
+function getRememberedDerivedEntity(id: string) {
+  const cache = getToxinmapRepositoryCache();
+  const cached = cache.__toxinmapDerivedEntityIndex?.get(id);
+  if (!cached || Date.now() - cached.loadedAt > 300_000) {
+    if (cached) cache.__toxinmapDerivedEntityIndex?.delete(id);
+    return null;
+  }
+  return cached.entity;
 }
 
 function getMapEntityFocusOptions(query: ParsedMapEntitiesQuery): DatabaseEntityFocusOptions {
@@ -147,6 +199,7 @@ function getMapEntityFocusOptions(query: ParsedMapEntitiesQuery): DatabaseEntity
         ? [query.centerLng, query.centerLat]
         : null,
     selectedEntityId: query.selectedEntityId ?? null,
+    broadScaleOrdering: "stable",
   };
 }
 
@@ -163,11 +216,69 @@ function combineSqlFilters(...filters: Array<ReturnType<typeof sql> | undefined>
   return and(...present);
 }
 
+function validPointPredicate(pointSql: ReturnType<typeof sql>) {
+  return sql`${pointSql} IS NOT NULL
+    AND ST_X(${pointSql}) BETWEEN -180 AND 180
+    AND ST_Y(${pointSql}) BETWEEN -90 AND 90`;
+}
+
+function buildDatabaseEntityQueryPredicate(
+  query: EntityQuery | undefined,
+  fields: {
+    layerGroup: ReturnType<typeof sql>;
+    evidenceType: ReturnType<typeof sql>;
+    category: ReturnType<typeof sql>;
+    sourceIds: ReturnType<typeof sql>;
+    metadata: ReturnType<typeof sql>;
+    yearStart: ReturnType<typeof sql>;
+    yearEnd: ReturnType<typeof sql>;
+  },
+) {
+  if (!query) return undefined;
+
+  const filters: Array<ReturnType<typeof sql> | undefined> = [
+    query.layerGroup ? sql`${fields.layerGroup} = ${query.layerGroup}` : undefined,
+    query.evidenceType
+      ? sql`${fields.evidenceType} = ${toDatabaseEvidenceType(query.evidenceType)}`
+      : undefined,
+    query.category ? sql`${fields.category} = ${query.category}` : undefined,
+    query.year
+      ? sql`coalesce(${fields.yearStart}, ${query.year}) <= ${query.year}
+          AND coalesce(${fields.yearEnd}, ${query.year}) >= ${query.year}`
+      : undefined,
+    query.relatedCaseStudyId
+      ? sql`coalesce(${fields.metadata}->'relatedCaseStudyIds', '[]'::jsonb)
+          @> ${JSON.stringify([query.relatedCaseStudyId])}::jsonb`
+      : undefined,
+  ];
+
+  if (query.sourceId) {
+    const canonicalSourceId = getCanonicalSourceId(query.sourceId);
+    const sourcePredicates = [
+      sql`coalesce(${fields.sourceIds}, '[]'::jsonb)
+          @> ${JSON.stringify([query.sourceId])}::jsonb`,
+    ];
+    if (canonicalSourceId !== query.sourceId) {
+      sourcePredicates.push(
+        sql`coalesce(${fields.sourceIds}, '[]'::jsonb)
+            @> ${JSON.stringify([canonicalSourceId])}::jsonb`,
+      );
+    }
+    filters.push(or(...sourcePredicates));
+  }
+
+  return combineSqlFilters(...filters);
+}
+
 function buildFocusedGeometryPredicate(
   geometrySql: ReturnType<typeof sql>,
   slugSql: ReturnType<typeof sql> | null,
   options?: DatabaseEntityFocusOptions,
 ) {
+  if (options?.directEntityId && slugSql) {
+    return sql`${slugSql} = ${options.directEntityId}`;
+  }
+
   if (
     !options ||
     options.cameraBand === "national" ||
@@ -178,7 +289,8 @@ function buildFocusedGeometryPredicate(
   }
 
   const [centerLng, centerLat] = options.focusCoordinates;
-  const radiusMiles = getCameraBandFocusRadiusMiles(options.cameraBand);
+  const radiusMiles =
+    options.focusRadiusMiles ?? getCameraBandFocusRadiusMiles(options.cameraBand);
   const latDegrees = radiusMiles / 69;
   const cosLat = Math.max(Math.cos((centerLat * Math.PI) / 180), 0.2);
   const lonDegrees = radiusMiles / (69 * cosLat);
@@ -201,7 +313,7 @@ const broadScaleDatabaseLayerLimits: Record<
     "legal-markers": 1_500,
     "hazardous-sites": 900,
     "power-plants": 180,
-    "pfas-sites": 500,
+    "pfas-sites": 900,
     "wastewater-sites": 320,
   },
   regional: {
@@ -218,11 +330,22 @@ function getDatabaseBroadScaleLimit(
   layerId: ExplorerLayerId,
   options?: DatabaseEntityFocusOptions,
 ) {
-  if (!options || options.cameraBand === "local" || options.selectedEntityId) {
+  if (!options) {
     return null;
   }
 
-  return broadScaleDatabaseLayerLimits[options.cameraBand]?.[layerId] ?? null;
+  if (options.ignoreConfiguredLayerLimit) {
+    return options.resultLimit ?? null;
+  }
+
+  const configuredLimit =
+    options.cameraBand === "local"
+      ? null
+      : (broadScaleDatabaseLayerLimits[options.cameraBand]?.[layerId] ?? null);
+  if (options.resultLimit) {
+    return configuredLimit ? Math.min(configuredLimit, options.resultLimit) : options.resultLimit;
+  }
+  return configuredLimit;
 }
 
 function buildBroadScalePriorityScore(
@@ -233,7 +356,7 @@ function buildBroadScalePriorityScore(
   return sql<number>`
     (
       CASE WHEN coalesce(${sourceIdsSql}, '[]'::jsonb) @> '["usgs-pfas"]'::jsonb THEN 150 ELSE 0 END +
-      CASE WHEN coalesce(${sourceIdsSql}, '[]'::jsonb) @> '["atsdr-pfas"]'::jsonb THEN 145 ELSE 0 END +
+      CASE WHEN coalesce(${sourceIdsSql}, '[]'::jsonb) @> '["atsdr-pfas-sites"]'::jsonb THEN 145 ELSE 0 END +
       CASE WHEN coalesce(${sourceIdsSql}, '[]'::jsonb) @> '["epa-npdes"]'::jsonb THEN 135 ELSE 0 END +
       CASE WHEN coalesce(${sourceIdsSql}, '[]'::jsonb) @> '["usgs-pharma"]'::jsonb THEN 120 ELSE 0 END +
       CASE WHEN coalesce(${sourceIdsSql}, '[]'::jsonb) @> '["epa-sems"]'::jsonb THEN 115 ELSE 0 END +
@@ -284,6 +407,31 @@ function entityMatchesQuery(entity: ExplorerEntity, query: EntityQuery = {}) {
   }
   if (query.year && (entity.yearStart > query.year || entity.yearEnd < query.year)) return false;
   return true;
+}
+
+function takeBalancedEntityGroups(
+  groups: ExplorerEntity[][],
+  limit: number,
+) {
+  const balanced: ExplorerEntity[] = [];
+  const seenIds = new Set<string>();
+  let rowIndex = 0;
+
+  while (balanced.length < limit) {
+    let addedThisRound = false;
+    for (const group of groups) {
+      const entity = group[rowIndex];
+      if (!entity || seenIds.has(entity.id)) continue;
+      seenIds.add(entity.id);
+      balanced.push(entity);
+      addedThisRound = true;
+      if (balanced.length >= limit) break;
+    }
+    if (!addedThisRound) break;
+    rowIndex += 1;
+  }
+
+  return balanced;
 }
 
 async function withDatabaseFallback<T>(callback: () => Promise<T>, fallback: () => T | Promise<T>) {
@@ -399,13 +547,12 @@ function getPersistentContextDateLabel(
 }
 
 async function getDatabaseSources(query: SourceQuery = {}) {
+  const db = getDb();
   if (!db) return [];
-
-  await ensureSourceRegistrySeeded();
 
   const filters = [];
   if (query.sourceId) {
-    filters.push(eq(sourceRegistry.slug, query.sourceId));
+    filters.push(eq(sourceRegistry.slug, getSourceRegistrySlug(query.sourceId)));
   }
 
   const rows = await db
@@ -414,9 +561,9 @@ async function getDatabaseSources(query: SourceQuery = {}) {
     .where(filters.length ? and(...filters) : undefined)
     .orderBy(sourceRegistry.name);
 
-  return rows
+  const mappedSources = rows
     .map((row) => ({
-      id: row.slug,
+      id: getCanonicalSourceId(row.slug),
       slug: row.slug,
       name: row.name,
       shortName: row.shortName,
@@ -465,9 +612,21 @@ async function getDatabaseSources(query: SourceQuery = {}) {
       if (query.layerGroup && !source.layerGroups.includes(query.layerGroup)) return false;
       return true;
     });
+
+  const dedupedSources = new Map<string, (typeof mappedSources)[number]>();
+  for (const source of mappedSources) {
+    const existing = dedupedSources.get(source.id);
+    const preferredSlug = getSourceRegistrySlug(source.id);
+    if (!existing || source.slug === preferredSlug) {
+      dedupedSources.set(source.id, source);
+    }
+  }
+
+  return Array.from(dedupedSources.values());
 }
 
 async function getDatabaseIndustrialEntities(options?: DatabaseEntityFocusOptions) {
+  const db = getDb();
   if (!db) return [];
 
   const focusPredicate = buildFocusedGeometryPredicate(
@@ -502,9 +661,25 @@ async function getDatabaseIndustrialEntities(options?: DatabaseEntityFocusOption
       locationLabel: sql<string>`COALESCE(${industrialSites.metadata}->>'locationLabel', ${industrialSites.metadata}->>'city', '')`,
     })
     .from(industrialSites)
-    .where(combineSqlFilters(sql`${industrialSites.location} IS NOT NULL`, focusPredicate));
+    .where(
+      combineSqlFilters(
+        validPointPredicate(sql`${industrialSites.location}`),
+        focusPredicate,
+        buildDatabaseEntityQueryPredicate(options?.entityQuery, {
+          layerGroup: sql`${industrialSites.layerGroup}`,
+          evidenceType: sql`${industrialSites.evidenceType}`,
+          category: sql`${industrialSites.category}`,
+          sourceIds: sql`${industrialSites.sourceIds}`,
+          metadata: sql`${industrialSites.metadata}`,
+          yearStart: sql`${industrialSites.activeYear}`,
+          yearEnd: sql`${industrialSites.activeYear}`,
+        }),
+      ),
+    );
   const rows = await (broadScaleLimit
-    ? baseQuery
+    ? options?.broadScaleOrdering === "stable"
+      ? baseQuery.orderBy(industrialSites.id).limit(broadScaleLimit)
+      : baseQuery
         .orderBy(
           desc(
             buildBroadScalePriorityScore(
@@ -515,7 +690,7 @@ async function getDatabaseIndustrialEntities(options?: DatabaseEntityFocusOption
           ),
           industrialSites.id,
         )
-        .limit(broadScaleLimit)
+          .limit(broadScaleLimit)
     : baseQuery);
 
   return rows
@@ -532,6 +707,7 @@ async function getDatabaseIndustrialEntities(options?: DatabaseEntityFocusOption
 }
 
 async function getDatabasePowerPlantEntities(options?: DatabaseEntityFocusOptions) {
+  const db = getDb();
   if (!db) return [];
 
   const focusPredicate = buildFocusedGeometryPredicate(
@@ -566,9 +742,25 @@ async function getDatabasePowerPlantEntities(options?: DatabaseEntityFocusOption
       locationLabel: sql<string>`COALESCE(${powerPlants.metadata}->>'locationLabel', '')`,
     })
     .from(powerPlants)
-    .where(combineSqlFilters(sql`${powerPlants.location} IS NOT NULL`, focusPredicate));
+    .where(
+      combineSqlFilters(
+        validPointPredicate(sql`${powerPlants.location}`),
+        focusPredicate,
+        buildDatabaseEntityQueryPredicate(options?.entityQuery, {
+          layerGroup: sql`${powerPlants.layerGroup}`,
+          evidenceType: sql`${powerPlants.evidenceType}`,
+          category: sql`${powerPlants.category}`,
+          sourceIds: sql`${powerPlants.sourceIds}`,
+          metadata: sql`${powerPlants.metadata}`,
+          yearStart: sql`${powerPlants.activeYear}`,
+          yearEnd: sql`${powerPlants.activeYear}`,
+        }),
+      ),
+    );
   const rows = await (broadScaleLimit
-    ? baseQuery
+    ? options?.broadScaleOrdering === "stable"
+      ? baseQuery.orderBy(powerPlants.id).limit(broadScaleLimit)
+      : baseQuery
         .orderBy(
           desc(
             buildBroadScalePriorityScore(
@@ -579,7 +771,7 @@ async function getDatabasePowerPlantEntities(options?: DatabaseEntityFocusOption
           ),
           powerPlants.id,
         )
-        .limit(broadScaleLimit)
+          .limit(broadScaleLimit)
     : baseQuery);
 
   return rows
@@ -588,6 +780,7 @@ async function getDatabasePowerPlantEntities(options?: DatabaseEntityFocusOption
 }
 
 async function getDatabaseHazardousEntities(options?: DatabaseEntityFocusOptions) {
+  const db = getDb();
   if (!db) return [];
 
   const focusPredicate = buildFocusedGeometryPredicate(
@@ -622,9 +815,31 @@ async function getDatabaseHazardousEntities(options?: DatabaseEntityFocusOptions
       locationLabel: sql<string>`COALESCE(${hazardousSites.metadata}->>'locationLabel', '')`,
     })
     .from(hazardousSites)
-    .where(combineSqlFilters(sql`${hazardousSites.boundary} IS NOT NULL`, focusPredicate));
+    .where(
+      combineSqlFilters(
+        validPointPredicate(sql`ST_Centroid(${hazardousSites.boundary})`),
+        focusPredicate,
+        buildDatabaseEntityQueryPredicate(options?.entityQuery, {
+          layerGroup: sql`${hazardousSites.layerGroup}`,
+          evidenceType: sql`${hazardousSites.evidenceType}`,
+          category: sql`${hazardousSites.category}`,
+          sourceIds: sql`${hazardousSites.sourceIds}`,
+          metadata: sql`${hazardousSites.metadata}`,
+          yearStart: sql`least(
+            coalesce(${hazardousSites.remediationYear}, ${new Date().getUTCFullYear() - 1}),
+            ${new Date().getUTCFullYear() - 1}
+          )`,
+          yearEnd: sql`greatest(
+            coalesce(${hazardousSites.remediationYear}, ${new Date().getUTCFullYear()}),
+            ${new Date().getUTCFullYear()}
+          )`,
+        }),
+      ),
+    );
   const rows = await (broadScaleLimit
-    ? baseQuery
+    ? options?.broadScaleOrdering === "stable"
+      ? baseQuery.orderBy(hazardousSites.id).limit(broadScaleLimit)
+      : baseQuery
         .orderBy(
           desc(
             buildBroadScalePriorityScore(
@@ -635,7 +850,7 @@ async function getDatabaseHazardousEntities(options?: DatabaseEntityFocusOptions
           ),
           hazardousSites.id,
         )
-        .limit(broadScaleLimit)
+          .limit(broadScaleLimit)
     : baseQuery);
 
   return rows
@@ -656,6 +871,7 @@ async function getDatabaseHazardousEntities(options?: DatabaseEntityFocusOptions
 }
 
 async function getDatabasePfasEntities(options?: DatabaseEntityFocusOptions) {
+  const db = getDb();
   if (!db) return [];
 
   const focusPredicate = buildFocusedGeometryPredicate(
@@ -690,9 +906,28 @@ async function getDatabasePfasEntities(options?: DatabaseEntityFocusOptions) {
       locationLabel: sql<string>`COALESCE(${pfasSites.metadata}->>'locationLabel', '')`,
     })
     .from(pfasSites)
-    .where(combineSqlFilters(sql`${pfasSites.location} IS NOT NULL`, focusPredicate));
+    .where(
+      combineSqlFilters(
+        validPointPredicate(sql`${pfasSites.location}`),
+        focusPredicate,
+        buildDatabaseEntityQueryPredicate(options?.entityQuery, {
+          layerGroup: sql`${pfasSites.layerGroup}`,
+          evidenceType: sql`${pfasSites.evidenceType}`,
+          category: sql`${pfasSites.category}`,
+          sourceIds: sql`${pfasSites.sourceIds}`,
+          metadata: sql`${pfasSites.metadata}`,
+          yearStart: sql`${pfasSites.observedYear}`,
+          yearEnd: sql`greatest(
+            coalesce(${pfasSites.observedYear}, ${new Date().getUTCFullYear()}),
+            ${new Date().getUTCFullYear()}
+          )`,
+        }),
+      ),
+    );
   const rows = await (broadScaleLimit
-    ? baseQuery
+    ? options?.broadScaleOrdering === "stable"
+      ? baseQuery.orderBy(pfasSites.id).limit(broadScaleLimit)
+      : baseQuery
         .orderBy(
           desc(
             buildBroadScalePriorityScore(
@@ -703,7 +938,7 @@ async function getDatabasePfasEntities(options?: DatabaseEntityFocusOptions) {
           ),
           pfasSites.id,
         )
-        .limit(broadScaleLimit)
+          .limit(broadScaleLimit)
     : baseQuery);
 
   return rows
@@ -720,6 +955,7 @@ async function getDatabasePfasEntities(options?: DatabaseEntityFocusOptions) {
 }
 
 async function getDatabaseWastewaterEntities(options?: DatabaseEntityFocusOptions) {
+  const db = getDb();
   if (!db) return [];
 
   const focusPredicate = buildFocusedGeometryPredicate(
@@ -754,9 +990,28 @@ async function getDatabaseWastewaterEntities(options?: DatabaseEntityFocusOption
       locationLabel: sql<string>`COALESCE(${wastewaterSites.metadata}->>'locationLabel', '')`,
     })
     .from(wastewaterSites)
-    .where(combineSqlFilters(sql`${wastewaterSites.outfallLocation} IS NOT NULL`, focusPredicate));
+    .where(
+      combineSqlFilters(
+        validPointPredicate(sql`${wastewaterSites.outfallLocation}`),
+        focusPredicate,
+        buildDatabaseEntityQueryPredicate(options?.entityQuery, {
+          layerGroup: sql`${wastewaterSites.layerGroup}`,
+          evidenceType: sql`${wastewaterSites.evidenceType}`,
+          category: sql`${wastewaterSites.category}`,
+          sourceIds: sql`${wastewaterSites.sourceIds}`,
+          metadata: sql`${wastewaterSites.metadata}`,
+          yearStart: sql`${wastewaterSites.observedYear}`,
+          yearEnd: sql`greatest(
+            coalesce(${wastewaterSites.observedYear}, ${new Date().getUTCFullYear()}),
+            ${new Date().getUTCFullYear()}
+          )`,
+        }),
+      ),
+    );
   const rows = await (broadScaleLimit
-    ? baseQuery
+    ? options?.broadScaleOrdering === "stable"
+      ? baseQuery.orderBy(wastewaterSites.id).limit(broadScaleLimit)
+      : baseQuery
         .orderBy(
           desc(
             buildBroadScalePriorityScore(
@@ -767,7 +1022,7 @@ async function getDatabaseWastewaterEntities(options?: DatabaseEntityFocusOption
           ),
           wastewaterSites.id,
         )
-        .limit(broadScaleLimit)
+          .limit(broadScaleLimit)
     : baseQuery);
 
   return rows
@@ -784,6 +1039,7 @@ async function getDatabaseWastewaterEntities(options?: DatabaseEntityFocusOption
 }
 
 async function getDatabaseLegalEntities(options?: DatabaseEntityFocusOptions) {
+  const db = getDb();
   if (!db) return [];
 
   const legalCaseYear = sql<number | null>`
@@ -792,6 +1048,7 @@ async function getDatabaseLegalEntities(options?: DatabaseEntityFocusOptions) {
       ''
     )::integer
   `;
+  const currentDatabaseYear = sql<number>`EXTRACT(YEAR FROM CURRENT_DATE)::integer`;
   const focusPredicate = buildFocusedGeometryPredicate(
     sql`${industrialSites.location}`,
     sql`${healthConcernContext.slug}`,
@@ -840,9 +1097,23 @@ async function getDatabaseLegalEntities(options?: DatabaseEntityFocusOptions) {
       `,
       latitude: sql<number | null>`ST_Y(${industrialSites.location})`,
       longitude: sql<number | null>`ST_X(${industrialSites.location})`,
-      dateLabel: sql<string | null>`coalesce(${legalCaseYear}::text, ${industrialSites.dateRangeLabel}, ${industrialSites.activeYear}::text, 'Current')`,
+      dateLabel: sql<string | null>`
+        CASE
+          WHEN coalesce(${legalCaseYear}, ${industrialSites.activeYear}) IS NULL THEN 'Current'
+          WHEN coalesce(${legalCaseYear}, ${industrialSites.activeYear}) < ${currentDatabaseYear}
+            THEN concat(
+              coalesce(${legalCaseYear}, ${industrialSites.activeYear})::text,
+              '-',
+              ${currentDatabaseYear}::text
+            )
+          ELSE coalesce(${legalCaseYear}, ${industrialSites.activeYear})::text
+        END
+      `,
       yearStart: sql<number | null>`coalesce(${legalCaseYear}, ${industrialSites.activeYear})`,
-      yearEnd: sql<number | null>`coalesce(${legalCaseYear}, ${industrialSites.activeYear})`,
+      yearEnd: sql<number | null>`greatest(
+        coalesce(${legalCaseYear}, ${industrialSites.activeYear}, ${currentDatabaseYear}),
+        ${currentDatabaseYear}
+      )`,
       locationLabel: sql<string>`
         coalesce(
           nullif(${industrialSites.metadata}->>'locationLabel', ''),
@@ -859,13 +1130,28 @@ async function getDatabaseLegalEntities(options?: DatabaseEntityFocusOptions) {
     )
     .where(
       combineSqlFilters(
-        sql`${industrialSites.location} IS NOT NULL`,
+        validPointPredicate(sql`${industrialSites.location}`),
         eq(healthConcernContext.layerGroup, "legal"),
         focusPredicate,
+        buildDatabaseEntityQueryPredicate(options?.entityQuery, {
+          layerGroup: sql`${healthConcernContext.layerGroup}`,
+          evidenceType: sql`${healthConcernContext.evidenceType}`,
+          category: sql`${healthConcernContext.category}`,
+          sourceIds: sql`${healthConcernContext.sourceIds}`,
+          metadata: sql`coalesce(${industrialSites.metadata}, '{}'::jsonb)
+            || coalesce(${healthConcernContext.metadata}, '{}'::jsonb)`,
+          yearStart: sql`coalesce(${legalCaseYear}, ${industrialSites.activeYear})`,
+          yearEnd: sql`greatest(
+            coalesce(${legalCaseYear}, ${industrialSites.activeYear}, ${currentDatabaseYear}),
+            ${currentDatabaseYear}
+          )`,
+        }),
       ),
     );
   const rows = await (broadScaleLimit
-    ? baseQuery
+    ? options?.broadScaleOrdering === "stable"
+      ? baseQuery.orderBy(healthConcernContext.id).limit(broadScaleLimit)
+      : baseQuery
         .orderBy(
           desc(
             buildBroadScalePriorityScore(
@@ -877,7 +1163,7 @@ async function getDatabaseLegalEntities(options?: DatabaseEntityFocusOptions) {
           desc(legalCaseYear),
           healthConcernContext.id,
         )
-        .limit(broadScaleLimit)
+          .limit(broadScaleLimit)
     : baseQuery);
 
   return rows
@@ -886,6 +1172,7 @@ async function getDatabaseLegalEntities(options?: DatabaseEntityFocusOptions) {
 }
 
 async function getDatabaseSentinelEntities(options?: DatabaseEntityFocusOptions) {
+  const db = getDb();
   if (!db) return [];
 
   const focusPredicate = buildFocusedGeometryPredicate(
@@ -919,7 +1206,9 @@ async function getDatabaseSentinelEntities(options?: DatabaseEntityFocusOptions)
       locationLabel: sql<string>`COALESCE(${sentinelSpeciesRecords.metadata}->>'locationLabel', '')`,
     })
     .from(sentinelSpeciesRecords)
-    .where(combineSqlFilters(sql`${sentinelSpeciesRecords.location} IS NOT NULL`, focusPredicate));
+    .where(
+      combineSqlFilters(validPointPredicate(sql`${sentinelSpeciesRecords.location}`), focusPredicate),
+    );
 
   return rows
     .filter((row) => row.latitude !== null && row.longitude !== null)
@@ -954,6 +1243,11 @@ const mapDatabaseDerivedLayerIds = new Set<ExplorerLayerId>([
 ]);
 const mapDatabaseMergedLayerIds = new Set<ExplorerLayerId>(["legal-markers"]);
 const mapEtlPrimaryLayerIds = new Set<ExplorerLayerId>(["sentinel-species"]);
+const mapViewDerivedLayerIds = new Set<ExplorerLayerId>([
+  "air-toxics-regions",
+  "sentinel-species",
+  "reproductive-regions",
+]);
 const mapContextDependencyDatabaseLayerIds: ExplorerLayerId[] = [
   "industrial-sites",
   "power-plants",
@@ -996,16 +1290,164 @@ async function getDatabaseEntitiesForMapQuery(
   return (await Promise.all(tasks)).flat();
 }
 
+async function getDatabaseEntityById(id: string) {
+  if (!isDatabaseReady()) {
+    return null;
+  }
+
+  const candidateLayerIds: ExplorerLayerId[] = id.startsWith("power-")
+    ? ["power-plants"]
+    : id.startsWith("hazard-")
+      ? ["hazardous-sites"]
+      : id.startsWith("atsdr-") || id.startsWith("usgs-pfas-")
+        ? ["pfas-sites"]
+        : id.startsWith("npdes-") || id.startsWith("usgs-pharma-")
+          ? ["wastewater-sites"]
+          : id.startsWith("echo-case-")
+            ? ["legal-markers"]
+            : id.startsWith("frs-")
+              ? ["industrial-sites"]
+              : [
+                  "industrial-sites",
+                  "power-plants",
+                  "hazardous-sites",
+                  "pfas-sites",
+                  "wastewater-sites",
+                  "legal-markers",
+                ];
+
+  const databaseEntities = await getDatabaseEntitiesForMapQuery(
+    candidateLayerIds,
+    {
+      cameraBand: "local",
+      focusCoordinates: null,
+      selectedEntityId: null,
+      directEntityId: id,
+    },
+  );
+
+  return databaseEntities.find((entity) => entity.id === id) ?? null;
+}
+
 async function getDatabaseDerivedContextEntities(layerIds: ExplorerLayerId[]) {
   const requestedDerivedLayerIds = layerIds.filter((layerId) =>
-    mapDatabaseDerivedLayerIds.has(layerId),
+    mapViewDerivedLayerIds.has(layerId),
   );
   if (!requestedDerivedLayerIds.length) {
     return [] as ExplorerEntity[];
   }
 
-  const databaseEntities = await getCachedDatabaseEntities();
-  return buildDerivedContextEntitiesFromBaseEntities(databaseEntities, requestedDerivedLayerIds);
+  const cache = getToxinmapRepositoryCache();
+  const cachedEntities = cache.__toxinmapResolvedDerivedEntities;
+  const cachedAt = cache.__toxinmapResolvedDerivedEntitiesLoadedAt;
+  if (cachedEntities && cachedAt && Date.now() - cachedAt <= 300_000) {
+    return cachedEntities.filter((entity) =>
+      requestedDerivedLayerIds.includes(entity.layerId),
+    );
+  }
+
+  const databaseEntities = await getDatabaseEntitiesForMapQuery(
+    mapContextDependencyDatabaseLayerIds,
+    {
+      cameraBand: "national",
+      focusCoordinates: null,
+      selectedEntityId: null,
+      resultLimit: 5_000,
+      broadScaleOrdering: "stable",
+    },
+  );
+  const derivedEntities = buildDerivedContextEntitiesFromBaseEntities(
+    databaseEntities,
+    Array.from(mapViewDerivedLayerIds),
+  );
+  cache.__toxinmapResolvedDerivedEntities = derivedEntities;
+  cache.__toxinmapResolvedDerivedEntitiesLoadedAt = Date.now();
+  rememberDerivedEntities(derivedEntities);
+  return derivedEntities.filter((entity) =>
+    requestedDerivedLayerIds.includes(entity.layerId),
+  );
+}
+
+function getDerivedEntityLookup(
+  id: string,
+): { layerId: ExplorerLayerId; focusCoordinates: [number, number] | null } | null {
+  const definitions: Array<{
+    pattern: RegExp;
+    layerId: ExplorerLayerId;
+    bucketDegrees: number;
+  }> = [
+    {
+      pattern: /^air-hotspot-(-?\d+)-(-?\d+)$/,
+      layerId: "air-toxics-regions",
+      bucketDegrees: 1.5,
+    },
+    {
+      pattern: /^reproductive-region-(-?\d+)-(-?\d+)$/,
+      layerId: "reproductive-regions",
+      bucketDegrees: 1.5,
+    },
+    {
+      pattern: /^sentinel-region-(-?\d+)-(-?\d+)$/,
+      layerId: "sentinel-species",
+      bucketDegrees: 2,
+    },
+  ];
+
+  for (const definition of definitions) {
+    const match = id.match(definition.pattern);
+    if (!match) continue;
+
+    const latitudeBucket = Number(match[1]);
+    const longitudeBucket = Number(match[2]);
+    if (!Number.isFinite(latitudeBucket) || !Number.isFinite(longitudeBucket)) {
+      return null;
+    }
+
+    return {
+      layerId: definition.layerId,
+      focusCoordinates: [
+        longitudeBucket * definition.bucketDegrees,
+        latitudeBucket * definition.bucketDegrees,
+      ],
+    };
+  }
+
+  return null;
+}
+
+async function getDatabaseDerivedEntityById(id: string) {
+  if (!isDatabaseReady()) {
+    return null;
+  }
+
+  const lookup = getDerivedEntityLookup(id);
+  if (!lookup) {
+    return null;
+  }
+
+  const rememberedEntity = getRememberedDerivedEntity(id);
+  if (rememberedEntity) {
+    return rememberedEntity;
+  }
+
+  const databaseEntities = await getDatabaseEntitiesForMapQuery(
+    mapContextDependencyDatabaseLayerIds,
+    {
+      cameraBand: "local",
+      focusCoordinates: lookup.focusCoordinates,
+      focusRadiusMiles: 220,
+      selectedEntityId: null,
+      resultLimit: 5_000,
+      broadScaleOrdering: "stable",
+    },
+  );
+  const derivedEntity = buildDerivedContextEntityById(
+    databaseEntities,
+    lookup.layerId,
+    id,
+  );
+  if (derivedEntity) rememberDerivedEntities([derivedEntity]);
+  return derivedEntity;
 }
 
 export async function getDatabaseEntitiesForMapQueryForTesting(
@@ -1048,6 +1490,20 @@ async function getMapBaseEntities(query: ParsedMapEntitiesQuery) {
           requestedFastDatabaseLayerIds,
           focusOptions,
         );
+        if (query.selectedEntityId) {
+          const selectedDatabaseEntity = await getDatabaseEntityById(query.selectedEntityId);
+          if (
+            selectedDatabaseEntity &&
+            activeLayerIds.includes(selectedDatabaseEntity.layerId)
+          ) {
+            databaseEntities = [
+              selectedDatabaseEntity,
+              ...databaseEntities.filter(
+                (entity) => entity.id !== selectedDatabaseEntity.id,
+              ),
+            ];
+          }
+        }
         databaseFastPathReady = true;
       } catch (error) {
         if (!gracefulDatabaseFallback) {
@@ -1101,6 +1557,35 @@ async function getMapBaseEntities(query: ParsedMapEntitiesQuery) {
         )
       : [];
     etlEntities = [...etlLegalSupplementEntities, ...derivedContextEntities];
+    if (
+      query.selectedEntityId &&
+      requestedDatabaseDerivedLayerIds.concat(requestedContextLayerIds).some((layerId) =>
+        mapViewDerivedLayerIds.has(layerId),
+      )
+    ) {
+      const selectedDerivedEntity = await getDatabaseDerivedEntityById(
+        query.selectedEntityId,
+      );
+      if (
+        selectedDerivedEntity &&
+        activeLayerIds.includes(selectedDerivedEntity.layerId)
+      ) {
+        if (mapDatabaseDerivedLayerIds.has(selectedDerivedEntity.layerId)) {
+          databaseDerivedEntities = [
+            selectedDerivedEntity,
+            ...databaseDerivedEntities.filter(
+              (entity) => entity.id !== selectedDerivedEntity.id,
+            ),
+          ];
+        } else {
+          etlEntities = [
+            selectedDerivedEntity,
+            ...etlEntities.filter((entity) => entity.id !== selectedDerivedEntity.id),
+          ];
+        }
+      }
+    }
+    rememberDerivedEntities([...databaseDerivedEntities, ...etlEntities]);
   } else {
     const requestedEtlLayerIds = activeLayerIds.filter(
       (layerId) =>
@@ -1178,6 +1663,13 @@ async function getMapBaseEntities(query: ParsedMapEntitiesQuery) {
 }
 
 async function getCachedDatabaseEntities() {
+  if (isCloudflareRequest()) {
+    return withDatabaseFallback(
+      async () => getDatabaseEntities(),
+      () => [] as ExplorerEntity[],
+    );
+  }
+
   const cache = getToxinmapRepositoryCache();
   const cacheTtlMs = getRepositoryCacheTtlMs();
   const now = Date.now();
@@ -1198,6 +1690,18 @@ async function getCachedDatabaseEntities() {
 }
 
 async function getCachedDatabaseDerivedEntities() {
+  if (isCloudflareRequest()) {
+    return withDatabaseFallback(
+      async () =>
+        getDatabaseDerivedContextEntities([
+          "air-toxics-regions",
+          "sentinel-species",
+          "reproductive-regions",
+        ]),
+      () => [] as ExplorerEntity[],
+    );
+  }
+
   const cache = getToxinmapRepositoryCache();
   const cacheTtlMs = getRepositoryCacheTtlMs();
   const now = Date.now();
@@ -1211,6 +1715,7 @@ async function getCachedDatabaseDerivedEntities() {
       async () =>
         getDatabaseDerivedContextEntities([
           "air-toxics-regions",
+          "sentinel-species",
           "reproductive-regions",
         ]),
       () => [] as ExplorerEntity[],
@@ -1335,6 +1840,13 @@ function hasEntityQueryFilters(query: EntityQuery = {}) {
 }
 
 async function getMergedEntities(query: EntityQuery = {}) {
+  if (isCloudflareRequest()) {
+    const merged = await buildMergedEntities();
+    return hasEntityQueryFilters(query)
+      ? merged.filter((entity) => entityMatchesQuery(entity, query))
+      : merged;
+  }
+
   const cache = getToxinmapRepositoryCache();
   const mergedEntityCacheTtlMs = getRepositoryCacheTtlMs();
   const now = Date.now();
@@ -1358,6 +1870,7 @@ async function getMergedEntities(query: EntityQuery = {}) {
 }
 
 async function getIndustrialEntityReleaseRecords(entityId: string) {
+  const db = getDb();
   if (!db) return [];
 
   const site = await db
@@ -1428,8 +1941,8 @@ export async function getSourcesByIds(sourceIds: string[]) {
   const sources = await getSources();
   const sourceMap = new Map(sources.map((source) => [source.id, source]));
 
-  return sourceIds
-    .map((sourceId) => sourceMap.get(sourceId))
+  return Array.from(new Set(sourceIds.map((sourceId) => getCanonicalSourceId(sourceId))))
+    .map((sourceId) => sourceMap.get(getCanonicalSourceId(sourceId)))
     .filter((source): source is SourceRegistryEntry => Boolean(source));
 }
 
@@ -1442,8 +1955,192 @@ export async function getCaseStudyBySlug(slug: string) {
 }
 
 export async function getEntities(query: EntityQuery = {}) {
+  const resultLimit = Math.min(query.limit ?? 120, 5_000);
+  const db = getDb();
+
+  if (db && query.layerId && mapViewDerivedLayerIds.has(query.layerId)) {
+    const derivedEntities = await getDatabaseDerivedContextEntities([query.layerId]);
+    return derivedEntities
+      .filter((entity) => entityMatchesQuery(entity, query))
+      .slice(0, resultLimit);
+  }
+
+  if (query.layerId === "cluster") {
+    return [] as ExplorerEntity[];
+  }
+
+  if (db) {
+    const coreDatabaseLayerIds = [
+      "industrial-sites",
+      "power-plants",
+      "hazardous-sites",
+      "pfas-sites",
+      "wastewater-sites",
+      "legal-markers",
+    ] satisfies ExplorerLayerId[];
+    const candidateLayerIds = query.layerId
+      ? [query.layerId]
+      : query.layerGroup
+        ? explorerLayerDefinitions
+            .filter((layer) => layer.group === query.layerGroup)
+            .map((layer) => layer.id)
+        : coreDatabaseLayerIds;
+    const databaseLayerIds = candidateLayerIds.filter(
+      (layerId) =>
+        mapDatabasePrimaryLayerIds.has(layerId) ||
+        mapDatabaseMergedLayerIds.has(layerId),
+    );
+    const derivedLayerIds = candidateLayerIds.filter((layerId) =>
+      mapViewDerivedLayerIds.has(layerId),
+    );
+    const canUseBoundedDatabasePath = databaseLayerIds.every(
+      (layerId) =>
+        mapDatabasePrimaryLayerIds.has(layerId) || mapDatabaseMergedLayerIds.has(layerId),
+    );
+
+    if (canUseBoundedDatabasePath) {
+      const hasCrossLayerFilter = Boolean(
+        query.layerGroup ||
+          query.evidenceType ||
+          query.category ||
+          query.sourceId ||
+          query.relatedCaseStudyId ||
+          query.year,
+      );
+      const perLayerLimit = query.layerId || hasCrossLayerFilter
+        ? resultLimit
+        : Math.max(1, Math.ceil(resultLimit / Math.max(databaseLayerIds.length, 1)));
+      const [databaseEntities, derivedEntities] = await Promise.all([
+        databaseLayerIds.length
+          ? getDatabaseEntitiesForMapQuery(databaseLayerIds, {
+              cameraBand: "national",
+              focusCoordinates: null,
+              selectedEntityId: null,
+              resultLimit: perLayerLimit,
+              broadScaleOrdering: "stable",
+              entityQuery: query,
+              ignoreConfiguredLayerLimit: true,
+            })
+          : Promise.resolve([] as ExplorerEntity[]),
+        derivedLayerIds.length
+          ? getDatabaseDerivedContextEntities(derivedLayerIds)
+          : Promise.resolve([] as ExplorerEntity[]),
+      ]);
+      const entityGroups = candidateLayerIds.map((layerId) =>
+        [...databaseEntities, ...derivedEntities].filter(
+          (entity) =>
+            entity.layerId === layerId && entityMatchesQuery(entity, query),
+        ),
+      );
+      return takeBalancedEntityGroups(entityGroups, resultLimit);
+    }
+  }
+
   const entities = await getMergedEntities(query);
   return query.limit ? entities.slice(0, query.limit) : entities;
+}
+
+export async function getSearchEntityCandidates(query: string, limit = 24) {
+  const normalizedQuery = query.trim().slice(0, 120);
+  if (!normalizedQuery) return [];
+
+  const normalizedNeedle = normalizedQuery.toLowerCase();
+  const curatedMatches = mockEntities.filter((entity) =>
+    [entity.title, entity.locationLabel, entity.category, entity.subcategory, entity.summary]
+      .join(" ")
+      .toLowerCase()
+      .includes(normalizedNeedle),
+  );
+
+  const db = getDb();
+  if (!db) return curatedMatches.slice(0, limit);
+
+  const escapedQuery = normalizedQuery.replace(/[\\%_]/g, "\\$&");
+  const pattern = `%${escapedQuery}%`;
+  const candidateGroups = await Promise.all([
+    db
+      .select({ slug: industrialSites.slug })
+      .from(industrialSites)
+      .where(
+        combineSqlFilters(
+          validPointPredicate(sql`${industrialSites.location}`),
+          or(
+            ilike(industrialSites.facilityName, pattern),
+            ilike(industrialSites.operatorName, pattern),
+            ilike(industrialSites.summary, pattern),
+          ),
+        ),
+      )
+      .limit(8),
+    db
+      .select({ slug: pfasSites.slug })
+      .from(pfasSites)
+      .where(
+        combineSqlFilters(
+          validPointPredicate(sql`${pfasSites.location}`),
+          or(ilike(pfasSites.siteName, pattern), ilike(pfasSites.summary, pattern)),
+        ),
+      )
+      .limit(8),
+    db
+      .select({ slug: wastewaterSites.slug })
+      .from(wastewaterSites)
+      .where(
+        combineSqlFilters(
+          validPointPredicate(sql`${wastewaterSites.outfallLocation}`),
+          or(
+            ilike(wastewaterSites.facilityName, pattern),
+            ilike(wastewaterSites.permitId, pattern),
+            ilike(wastewaterSites.summary, pattern),
+          ),
+        ),
+      )
+      .limit(6),
+    db
+      .select({ slug: hazardousSites.slug })
+      .from(hazardousSites)
+      .where(
+        combineSqlFilters(
+          validPointPredicate(sql`ST_Centroid(${hazardousSites.boundary})`),
+          or(ilike(hazardousSites.siteName, pattern), ilike(hazardousSites.summary, pattern)),
+        ),
+      )
+      .limit(6),
+    db
+      .select({ slug: powerPlants.slug })
+      .from(powerPlants)
+      .where(
+        combineSqlFilters(
+          validPointPredicate(sql`${powerPlants.location}`),
+          or(ilike(powerPlants.plantName, pattern), ilike(powerPlants.summary, pattern)),
+        ),
+      )
+      .limit(6),
+    db
+      .select({ slug: healthConcernContext.slug })
+      .from(healthConcernContext)
+      .where(
+        or(
+          ilike(healthConcernContext.title, pattern),
+          ilike(healthConcernContext.concernType, pattern),
+          ilike(healthConcernContext.summary, pattern),
+        ),
+      )
+      .limit(6),
+  ]);
+
+  const candidateIds = Array.from(
+    new Set(candidateGroups.flat().map((row) => row.slug).filter((slug): slug is string => Boolean(slug))),
+  ).slice(0, limit);
+  const databaseMatches = (
+    await Promise.all(candidateIds.map((candidateId) => getDatabaseEntityById(candidateId)))
+  ).filter((entity): entity is ExplorerEntity => Boolean(entity));
+  const seenIds = new Set(databaseMatches.map((entity) => entity.id));
+
+  return [
+    ...databaseMatches,
+    ...curatedMatches.filter((entity) => !seenIds.has(entity.id)),
+  ].slice(0, limit);
 }
 
 export async function getVisibleMapEntities(
@@ -1465,14 +2162,46 @@ export async function getVisibleMapEntities(
   });
 }
 
+async function resolveEntityById(id: string): Promise<{
+  entity: ExplorerEntity;
+  backend: ExplorerEntityDetail["backend"];
+} | null> {
+  if (getDerivedEntityLookup(id)) {
+    const databaseDerivedEntity = await withDatabaseFallback(
+      () => getDatabaseDerivedEntityById(id),
+      () => null as ExplorerEntity | null,
+    );
+    if (databaseDerivedEntity) {
+      return { entity: databaseDerivedEntity, backend: "database" };
+    }
+  } else {
+    const databaseEntity = await withDatabaseFallback(
+      () => getDatabaseEntityById(id),
+      () => null as ExplorerEntity | null,
+    );
+    if (databaseEntity) {
+      return { entity: databaseEntity, backend: "database" };
+    }
+  }
+
+  const mockEntity = mockEntities.find((entity) => entity.id === id);
+  if (mockEntity || isDatabaseReady()) {
+    return mockEntity ? { entity: mockEntity, backend: "mock" } : null;
+  }
+
+  const fileEntities = await getEtlFileEntities();
+  const fileEntity = fileEntities.find((entity) => entity.id === id);
+  return fileEntity ? { entity: fileEntity, backend: "etl-file" } : null;
+}
+
 export async function getEntityById(id: string) {
-  const entities = await getMergedEntities();
-  return entities.find((entity) => entity.id === id) ?? null;
+  return (await resolveEntityById(id))?.entity ?? null;
 }
 
 export async function getEntityDetail(id: string): Promise<ExplorerEntityDetail | null> {
-  const entity = await getEntityById(id);
-  if (!entity) return null;
+  const resolved = await resolveEntityById(id);
+  if (!resolved) return null;
+  const { entity, backend } = resolved;
 
   const [sources, relatedCaseStudies, releaseRecords, contextSignals] = await Promise.all([
     getSourcesByIds(entity.sourceIds),
@@ -1481,19 +2210,14 @@ export async function getEntityDetail(id: string): Promise<ExplorerEntityDetail 
         .map((caseStudySlug) => mockCaseStudies.find((study) => study.slug === caseStudySlug))
         .filter((study): study is CaseStudyRecord => Boolean(study)),
     ),
-    withDatabaseFallback(
-      async () => getIndustrialEntityReleaseRecords(id),
-      async () => getEtlFileIndustrialReleaseRecords(id),
-    ),
+    entity.layerId === "industrial-sites"
+      ? withDatabaseFallback(
+          async () => getIndustrialEntityReleaseRecords(id),
+          async () => getEtlFileIndustrialReleaseRecords(id),
+        )
+      : Promise.resolve([] as ExplorerReleaseRecord[]),
     withDatabaseFallback(async () => getGeographyContextSignals(), () => [] as string[]),
   ]);
-
-  const databaseBackedIds = new Set(
-    [...(await getCachedDatabaseEntities()), ...(await getCachedDatabaseDerivedEntities())].map(
-      (record) => record.id,
-    ),
-  );
-  const etlFileBackedIds = new Set((await getEtlFileEntities()).map((record) => record.id));
 
   return {
     ...entity,
@@ -1503,11 +2227,7 @@ export async function getEntityDetail(id: string): Promise<ExplorerEntityDetail 
     sources,
     relatedCaseStudies,
     releaseRecords,
-    backend: databaseBackedIds.has(entity.id)
-      ? "database"
-      : etlFileBackedIds.has(entity.id)
-        ? "etl-file"
-        : "mock",
+    backend,
   };
 }
 
@@ -1555,7 +2275,7 @@ const nearbyLayerGroupPriority: Record<ExplorerEntity["layerGroup"], number> = {
 
 const nearbySourceSpecificityBonus: Partial<Record<string, number>> = {
   "usgs-pfas": 55,
-  "atsdr-pfas": 50,
+  "atsdr-pfas-sites": 50,
   "epa-npdes": 48,
   "usgs-pharma": 44,
   "epa-sems": 38,
@@ -1732,7 +2452,7 @@ function getNearbyRankingReason(entity: ExplorerEntity, distanceMiles: number) {
   const sourceLabel =
     entity.sourceIds.includes("usgs-pfas")
       ? "USGS PFAS sampling"
-      : entity.sourceIds.includes("atsdr-pfas")
+      : entity.sourceIds.includes("atsdr-pfas-sites")
         ? "ATSDR PFAS site"
         : entity.sourceIds.includes("epa-npdes")
           ? "NPDES wastewater record"
@@ -1750,7 +2470,7 @@ function getNearbyRankingReason(entity: ExplorerEntity, distanceMiles: number) {
     return `${sourceLabel} within ${roundedDistance} miles with ${entity.confidenceLevel.toLowerCase()} confidence direct sampling context.`;
   }
 
-  if (entity.sourceIds.includes("atsdr-pfas")) {
+  if (entity.sourceIds.includes("atsdr-pfas-sites")) {
     return `${sourceLabel} within ${roundedDistance} miles with documented investigation context and ${entity.confidenceLevel.toLowerCase()} confidence.`;
   }
 
@@ -1882,7 +2602,9 @@ function buildNearbySummaryLines(
 function isOfficialPfasEntity(entity: ExplorerEntity) {
   return (
     entity.layerId === "pfas-sites" &&
-    entity.sourceIds.some((sourceId) => sourceId === "usgs-pfas" || sourceId === "atsdr-pfas")
+    entity.sourceIds.some(
+      (sourceId) => sourceId === "usgs-pfas" || sourceId === "atsdr-pfas-sites",
+    )
   );
 }
 
@@ -1977,8 +2699,49 @@ function buildNearbyCoverageNotes(
 export async function getNearbyEntities(
   query: ParsedNearbyQuery & { label?: string },
 ): Promise<ExplorerNearbyResponse> {
-  const entities = await getMergedEntities();
   const center: [number, number] = [query.lng, query.lat];
+  const requestedLayerIds = query.layers ?? explorerLayerDefinitions.map((layer) => layer.id);
+  const requestedDatabaseLayerIds = requestedLayerIds.filter(
+    (layerId) =>
+      mapDatabasePrimaryLayerIds.has(layerId) || mapDatabaseMergedLayerIds.has(layerId),
+  );
+  const requestedDerivedLayerIds = requestedLayerIds.filter((layerId) =>
+    mapViewDerivedLayerIds.has(layerId),
+  );
+  const db = getDb();
+  let entities: ExplorerEntity[];
+  if (db) {
+    const queryLayerIds = Array.from(
+      new Set([
+        ...requestedDatabaseLayerIds,
+        ...(requestedDerivedLayerIds.length ? mapContextDependencyDatabaseLayerIds : []),
+      ]),
+    );
+    const baseEntities = queryLayerIds.length
+      ? await getDatabaseEntitiesForMapQuery(queryLayerIds, {
+          cameraBand: "local",
+          focusCoordinates: center,
+          focusRadiusMiles: query.radiusMiles,
+          selectedEntityId: null,
+          resultLimit: 5_000,
+        })
+      : [];
+    const derivedEntities = requestedDerivedLayerIds.length
+      ? buildDerivedContextEntitiesFromBaseEntities(
+          baseEntities,
+          requestedDerivedLayerIds,
+        )
+      : [];
+    const requestedDatabaseLayerSet = new Set(requestedDatabaseLayerIds);
+    entities = [
+      ...baseEntities.filter((entity) =>
+        requestedDatabaseLayerSet.has(entity.layerId),
+      ),
+      ...derivedEntities,
+    ];
+  } else {
+    entities = await getMergedEntities();
+  }
   const nearbyCandidates = entities.filter((entity) => entityMatchesNearbyQuery(entity, query));
 
   const nearbyResults = nearbyCandidates
@@ -2160,8 +2923,8 @@ export async function getNearbyEntities(
 }
 
 export async function getLayerSummaries() {
-  const entities = await getMergedEntities();
   const repositoryHealth = await getRepositoryHealth();
+  const counts = repositoryHealth.databaseCoreCounts;
   const preferredSourceByLayerId: Partial<Record<ExplorerLayerId, LayerSourcePreference>> = {
     "industrial-sites": repositoryHealth.preferredCoreLayerSource.industrialSites,
     "pfas-sites": repositoryHealth.preferredCoreLayerSource.pfasSites,
@@ -2178,39 +2941,57 @@ export async function getLayerSummaries() {
     "reproductive-regions": repositoryHealth.derivedLayerStatus.reproductiveRegions.note,
     "sentinel-species": repositoryHealth.derivedLayerStatus.sentinelSpecies.note,
   };
+  const countByLayerId: Partial<Record<ExplorerLayerId, number>> = {
+    "industrial-sites": counts.industrialSites,
+    "pfas-sites": counts.pfasSites,
+    "wastewater-sites": counts.wastewaterSites,
+    "power-plants": counts.powerPlants,
+    "hazardous-sites": counts.hazardousSites,
+    "legal-markers": counts.legalMarkers,
+    "air-toxics-regions": 0,
+    "reproductive-regions": 0,
+    "sentinel-species": 0,
+  };
+  const sourceIdsByLayerId: Partial<Record<ExplorerLayerId, string[]>> = {
+    "industrial-sites": ["epa-frs", "epa-tri"],
+    "air-toxics-regions": ["epa-tri", "epa-frs", "epa-sems"],
+    "power-plants": ["epa-frs"],
+    "hazardous-sites": ["epa-sems", "epa-frs"],
+    "pfas-sites": ["usgs-pfas-tapwater", "atsdr-pfas-sites"],
+    "wastewater-sites": ["epa-npdes", "usgs-pharma"],
+    "sentinel-species": ["literature-sentinel"],
+    "reproductive-regions": ["usgs-pfas-tapwater", "epa-npdes"],
+    "legal-markers": ["epa-echo", "editorial-reporting"],
+  };
 
   return explorerLayerDefinitions.map((layer) => {
-    const layerEntities = entities.filter((entity) => entity.layerId === layer.id);
-    let minYear = Number.POSITIVE_INFINITY;
-    let maxYear = Number.NEGATIVE_INFINITY;
-
-    for (const entity of layerEntities) {
-      minYear = Math.min(minYear, entity.yearStart);
-      maxYear = Math.max(maxYear, entity.yearEnd);
-    }
-
     return {
       ...layer,
-      entityCount: layerEntities.length,
-      sourceIds: [...new Set(layerEntities.flatMap((entity) => entity.sourceIds))],
+      entityCount: countByLayerId[layer.id] ?? 0,
+      sourceIds: sourceIdsByLayerId[layer.id] ?? [],
       preferredSource: preferredSourceByLayerId[layer.id] ?? "mock",
       sourceTruthNote: sourceTruthNoteByLayerId[layer.id] ?? null,
-      coverageRange:
-        layerEntities.length && Number.isFinite(minYear) && Number.isFinite(maxYear)
-          ? `${minYear}-${maxYear}`
+      countBasis: mapViewDerivedLayerIds.has(layer.id) ? "view-derived" : "indexed",
+      coverageRange: mapViewDerivedLayerIds.has(layer.id)
+        ? "Generated per view"
+        : (countByLayerId[layer.id] ?? 0) > 0
+          ? "Current indexed coverage"
           : "N/A",
     };
   });
 }
 
 export async function getRepositoryHealth() {
-  const etlFileEntities = await getEtlFileEntities();
-  const databaseDerivedEntities = await getCachedDatabaseDerivedEntities();
+  const etlFileEntities = isDatabaseReady() ? [] : await getEtlFileEntities();
   const etlLayerCounts = countEntitiesByLayer(etlFileEntities);
-  const databaseDerivedLayerCounts = countEntitiesByLayer(databaseDerivedEntities);
   const databaseCoreCounts = isDatabaseReady()
     ? await withDatabaseFallback(
         async () => {
+          const db = getDb();
+          if (!db) {
+            throw new Error("Database session is unavailable.");
+          }
+
           const [
             [{ industrialCount }],
             [{ toxicReleaseCount }],
@@ -2219,36 +3000,54 @@ export async function getRepositoryHealth() {
             [{ powerPlantCount }],
             [{ hazardousSiteCount }],
             [{ legalMarkerCount }],
+            [{ legalContextRecordCount }],
             [{ sentinelSpeciesCount }],
             [{ sourceCount }],
           ] = await Promise.all([
-            db!
+            db
               .select({ industrialCount: count() })
               .from(industrialSites)
-              .where(sql`${industrialSites.location} IS NOT NULL`),
-            db!.select({ toxicReleaseCount: count() }).from(toxicReleaseRecords),
-            db!
+              .where(validPointPredicate(sql`${industrialSites.location}`)),
+            db.select({ toxicReleaseCount: count() }).from(toxicReleaseRecords),
+            db
               .select({ pfasCount: count() })
               .from(pfasSites)
-              .where(sql`${pfasSites.location} IS NOT NULL`),
-            db!
+              .where(validPointPredicate(sql`${pfasSites.location}`)),
+            db
               .select({ wastewaterCount: count() })
               .from(wastewaterSites)
-              .where(sql`${wastewaterSites.outfallLocation} IS NOT NULL`),
-            db!
+              .where(validPointPredicate(sql`${wastewaterSites.outfallLocation}`)),
+            db
               .select({ powerPlantCount: count() })
               .from(powerPlants)
-              .where(sql`${powerPlants.location} IS NOT NULL`),
-            db!
+              .where(validPointPredicate(sql`${powerPlants.location}`)),
+            db
               .select({ hazardousSiteCount: count() })
               .from(hazardousSites)
-              .where(sql`${hazardousSites.boundary} IS NOT NULL`),
-            db!.select({ legalMarkerCount: count() }).from(healthConcernContext),
-            db!
+              .where(validPointPredicate(sql`ST_Centroid(${hazardousSites.boundary})`)),
+            db
+              .select({
+                legalMarkerCount: sql<number>`count(distinct ${healthConcernContext.id})`,
+              })
+              .from(healthConcernContext)
+              .innerJoin(
+                industrialSites,
+                sql`${industrialSites.slug} = concat('frs-', ${healthConcernContext.metadata}->>'frsId')`,
+              )
+              .where(
+                combineSqlFilters(
+                  validPointPredicate(sql`${industrialSites.location}`),
+                  eq(healthConcernContext.layerGroup, "legal"),
+                ),
+              ),
+            db
+              .select({ legalContextRecordCount: count() })
+              .from(healthConcernContext),
+            db
               .select({ sentinelSpeciesCount: count() })
               .from(sentinelSpeciesRecords)
-              .where(sql`${sentinelSpeciesRecords.location} IS NOT NULL`),
-            db!.select({ sourceCount: count() }).from(sourceRegistry),
+              .where(validPointPredicate(sql`${sentinelSpeciesRecords.location}`)),
+            db.select({ sourceCount: count() }).from(sourceRegistry),
           ]);
 
           return {
@@ -2259,6 +3058,7 @@ export async function getRepositoryHealth() {
             powerPlants: Number(powerPlantCount ?? 0),
             hazardousSites: Number(hazardousSiteCount ?? 0),
             legalMarkers: Number(legalMarkerCount ?? 0),
+            legalContextRecords: Number(legalContextRecordCount ?? 0),
             sentinelSpecies: Number(sentinelSpeciesCount ?? 0),
             sourceRegistry: Number(sourceCount ?? 0),
           };
@@ -2271,6 +3071,7 @@ export async function getRepositoryHealth() {
           powerPlants: 0,
           hazardousSites: 0,
           legalMarkers: 0,
+          legalContextRecords: 0,
           sentinelSpecies: 0,
           sourceRegistry: 0,
         }),
@@ -2283,9 +3084,27 @@ export async function getRepositoryHealth() {
         powerPlants: 0,
         hazardousSites: 0,
         legalMarkers: 0,
+        legalContextRecords: 0,
         sentinelSpecies: 0,
         sourceRegistry: 0,
       };
+
+  const databaseDerivedLayerCounts: Partial<Record<ExplorerLayerId, number>> = {
+    "air-toxics-regions": 0,
+    "reproductive-regions": 0,
+  };
+  const canDeriveAirToxicsRegions =
+    databaseCoreCounts.industrialSites +
+      databaseCoreCounts.powerPlants +
+      databaseCoreCounts.hazardousSites >
+    0;
+  const canDeriveReproductiveRegions =
+    databaseCoreCounts.pfasSites + databaseCoreCounts.wastewaterSites > 0;
+  const canDeriveEcologicalWarningContext =
+    databaseCoreCounts.pfasSites +
+      databaseCoreCounts.wastewaterSites +
+      databaseCoreCounts.hazardousSites >
+    0;
 
   const preferredCoreLayerSource = {
     industrialSites:
@@ -2344,7 +3163,7 @@ export async function getRepositoryHealth() {
   > = {
     airToxicsRegions: {
       preferredSource:
-        (databaseDerivedLayerCounts["air-toxics-regions"] ?? 0) > 0
+        canDeriveAirToxicsRegions
           ? "database"
           : (etlLayerCounts["air-toxics-regions"] ?? 0) > 0
             ? "etl-file"
@@ -2352,13 +3171,13 @@ export async function getRepositoryHealth() {
       databaseRows: databaseDerivedLayerCounts["air-toxics-regions"] ?? 0,
       etlRows: etlLayerCounts["air-toxics-regions"] ?? 0,
       note:
-        (databaseDerivedLayerCounts["air-toxics-regions"] ?? 0) > 0
-          ? "Air-toxics regions are now synthesized from DB-backed industrial, power, hazardous, and legal context instead of relying on ETL-only regional overlays."
-          : "No dedicated DB-backed air-toxics region table or modeled-region synthesis path exists yet, so this layer remains ETL-backed.",
+        canDeriveAirToxicsRegions
+          ? "Screening regions are generated for the current map view from source-backed industrial, power, hazardous, and legal records. They are not persisted observations, so no fixed corpus count is claimed."
+          : "No source-backed inputs are currently available to generate air-toxics screening regions.",
     },
     reproductiveRegions: {
       preferredSource:
-        (databaseDerivedLayerCounts["reproductive-regions"] ?? 0) > 0
+        canDeriveReproductiveRegions
           ? "database"
           : (etlLayerCounts["reproductive-regions"] ?? 0) > 0
             ? "etl-file"
@@ -2366,19 +3185,23 @@ export async function getRepositoryHealth() {
       databaseRows: databaseDerivedLayerCounts["reproductive-regions"] ?? 0,
       etlRows: etlLayerCounts["reproductive-regions"] ?? 0,
       note:
-        (databaseDerivedLayerCounts["reproductive-regions"] ?? 0) > 0
-          ? "Reproductive regions are now synthesized from DB-backed PFAS, wastewater, industrial, hazardous, legal, and air-toxics context instead of relying on ETL-only regional overlays."
-          : "Reproductive regions are still derived from ETL-backed environmental context; the repo does not yet have a DB-backed regional reproductive synthesis path.",
+        canDeriveReproductiveRegions
+          ? "Endocrine pathway context is generated for the current map view from source-backed PFAS, wastewater, industrial, and legal signals. It is not semen, ovarian-reserve, infertility, cancer, or other human-outcome data and has no fixed corpus count."
+          : "No source-backed inputs are currently available to generate endocrine pathway context.",
     },
     sentinelSpecies: {
       preferredSource:
-        (etlLayerCounts["sentinel-species"] ?? 0) > 0
-          ? "etl-file"
-          : "none",
+        canDeriveEcologicalWarningContext
+          ? "database"
+          : (etlLayerCounts["sentinel-species"] ?? 0) > 0
+            ? "etl-file"
+            : "none",
       databaseRows: 0,
       etlRows: etlLayerCounts["sentinel-species"] ?? 0,
       note:
-        "Wildlife sentinel visibility remains ETL-backed because the current DB-backed contamination-system inputs still do not yield atlas-ready ecological-warning regions, and the sentinel_species_records table has no geocoded rows.",
+        canDeriveEcologicalWarningContext
+          ? "Ecological warning context is generated for the current map view from source-backed water, PFAS, hazard, and legal records. It is not a species census or observation feed, so no fixed corpus count is claimed."
+          : "No geocoded species observations or sufficient source-backed inputs are currently available for this layer.",
     },
   };
 

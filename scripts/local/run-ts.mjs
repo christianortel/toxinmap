@@ -13,6 +13,8 @@ const currentFilePath = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(currentFilePath), "..", "..");
 const absoluteScriptPath = path.resolve(projectRoot, scriptPath);
 const registerLoaderPath = path.resolve(path.dirname(currentFilePath), "register-ts-path-loader.mjs");
+const nextEnv = await import("@next/env");
+nextEnv.default.loadEnvConfig(projectRoot);
 
 const child = spawn(
   process.execPath,

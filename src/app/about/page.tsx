@@ -7,26 +7,29 @@ export default function AboutPage() {
     <div className="page-shell py-10 md:py-14">
       <SectionIntro
         eyebrow="About"
-        title="A U.S.-first toxin globe built for careful public-interest investigation."
-        body="toxinmap.com is framed as a practical map for exploring whether facility reporting, PFAS site records, wastewater pathways, modeled air-toxics screens, and research context appear to be concentrating around the same places."
+        title="Make the systems around us visible—without turning proximity into proof."
+        body="Today, ToxinMap connects U.S. environmental and accountability records with carefully labeled reproductive-health literature context. It is being built toward first-class reproductive observations and verified global context so people can ask what is nearby, what may move through air and water, what changed over time, and where evidence remains incomplete."
       />
       <div className="mb-8 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div className="surface-panel p-6 md:p-8">
           <p className="eyebrow mb-4">Why this project exists</p>
           <p className="body-md">
-            Environmental concern often becomes visible through fragments: facility reporting,
-            water sampling, wastewater pathways, legal records, and research literature that were
-            never designed to speak in one visual language.
+            Environmental concern rarely arrives as one coherent story. A facility report may sit
+            in one database, a water detection in another, a legal action years later, and a
+            reproductive-health study at a much broader geography. Communities are often left to
+            assemble those fragments themselves.
           </p>
           <p className="mt-4 body-md">
-            toxinmap.com is a concept build for holding those fragments apart while still letting
-            them be read together.
+            ToxinMap connects the fragments while preserving their differences. It treats
+            reproductive decline, cancer history, ecological warning, and industrial burden as
+            urgent questions to investigate—not conclusions that a map can make.
           </p>
         </div>
         <div className="surface-panel-soft p-6">
           <p className="eyebrow mb-4">Core caution</p>
           <p className="font-serif text-3xl tracking-[-0.05em] text-white">
-            The product is built for investigation, not mechanistic proof.
+            A map can reveal overlap, sequence, and gaps. It cannot establish a person&apos;s
+            exposure or what caused a health outcome.
           </p>
           <p className="mt-4 body-sm">
             Every relevant surface distinguishes direct measurement, proxy, screening signal,

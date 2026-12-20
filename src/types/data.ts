@@ -121,5 +121,7 @@ export type CaseStudyRecord = {
   hero: {
     eyebrow: string;
     imageHint: string;
+    imageUrl: string;
+    imageAlt: string;
   };
 };

@@ -49,7 +49,7 @@ def _serialize_common_payload(record: dict) -> dict:
         if value is None:
             return None
 
-        if isinstance(value, float) and math.isnan(value):
+        if isinstance(value, float) and not math.isfinite(value):
             return None
 
         try:
@@ -81,7 +81,7 @@ def _serialize_common_payload(record: dict) -> dict:
 
         return value
 
-    payload = record.copy()
+    payload = json_ready(record.copy())
     payload["tags"] = json.dumps(json_ready(payload.get("tags", [])))
     payload["source_ids"] = json.dumps(json_ready(payload.get("source_ids", [])))
     payload["metadata"] = json.dumps(json_ready(payload.get("metadata", {})))

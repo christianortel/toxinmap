@@ -7,8 +7,13 @@ import {
   compareEntitiesBySelectionPriority,
   getEntitySelectionPointSize,
 } from "@/lib/map/entity-priority";
+import { resolveLayerOpacity } from "@/lib/map/layer-time-controls";
 import { getLayerDefinition } from "@/lib/map/layer-registry";
-import type { ExplorerCameraBand, ExplorerVisibleEntity } from "@/types/explorer";
+import type {
+  ExplorerCameraBand,
+  ExplorerLayerOpacityMap,
+  ExplorerVisibleEntity,
+} from "@/types/explorer";
 
 export type GlobeRenderableEntity = ExplorerVisibleEntity & {
   lat: number;
@@ -16,6 +21,7 @@ export type GlobeRenderableEntity = ExplorerVisibleEntity & {
   pointColor: string;
   pointAltitude: number;
   pointRadius: number;
+  renderOpacity: number;
   localStackIndex?: number;
   localStackSize?: number;
 };
@@ -64,6 +70,7 @@ export type BuildGlobeRenderableEntitiesOptions = {
   cameraBand: ExplorerCameraBand;
   cameraHeight: number;
   selectedEntityId: string | null;
+  layerOpacities?: ExplorerLayerOpacityMap;
   resolveAccentColor?: (accent: string) => string;
 };
 
@@ -106,6 +113,20 @@ export function mixColor(color: string, amount: number) {
   const blend = (channel: number) =>
     Math.max(0, Math.min(255, Math.round(channel + (255 - channel) * amount)));
   return `#${blend(red).toString(16).padStart(2, "0")}${blend(green).toString(16).padStart(2, "0")}${blend(blue).toString(16).padStart(2, "0")}`;
+}
+
+export function getOpaqueThreeColor(color: string) {
+  const rgbaMatch = color.match(
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i,
+  );
+  if (!rgbaMatch) {
+    return color;
+  }
+
+  const toHex = (channel: string) =>
+    clamp(Math.round(Number(channel)), 0, 255).toString(16).padStart(2, "0");
+
+  return `#${toHex(rgbaMatch[1])}${toHex(rgbaMatch[2])}${toHex(rgbaMatch[3])}`;
 }
 
 function withAlpha(color: string, alpha: number) {
@@ -282,6 +303,7 @@ export function buildGlobeRenderableEntities(
     cameraBand,
     cameraHeight,
     selectedEntityId,
+    layerOpacities = {},
     resolveAccentColor = (accent) => (accent.startsWith("var(") ? "#6cb6ff" : accent),
   }: BuildGlobeRenderableEntitiesOptions,
 ): GlobeRenderableEntity[] {
@@ -298,31 +320,32 @@ export function buildGlobeRenderableEntities(
     );
     const brightAccent = mixColor(accent, layerStyle.brighten);
     const isSelected = entity.id === selectedEntityId;
+    const renderOpacity = resolveLayerOpacity(layerOpacities, entity.layerId);
     const pointSize = getEntitySelectionPointSize(entity, isSelected);
     const pointRadius = entity.isAggregate
       ? cameraBand === "national"
-        ? 0.028
+        ? 0.34
         : cameraBand === "regional"
-          ? 0.02
-          : 0.014
+          ? 0.26
+          : 0.18
       : Math.max(
           pointSize /
             (cameraBand === "national"
-              ? 540
+              ? 80
               : cameraBand === "regional"
-                ? 760
-                : 1100),
+                ? 100
+                : 180),
           entity.geometryType === "region"
             ? cameraBand === "local"
-              ? 0.0075
+              ? 0.08
               : cameraBand === "regional"
-                ? 0.012
-                : 0.018
+                ? 0.14
+                : 0.18
             : cameraBand === "national"
-              ? 0.01
+              ? 0.11
               : cameraBand === "regional"
-                ? 0.0075
-                : 0.005,
+                ? 0.09
+                : 0.05,
         );
     const pointAltitude =
       entity.geometryType === "region"
@@ -345,13 +368,17 @@ export function buildGlobeRenderableEntities(
       ...entity,
       lat: entity.coordinates[1],
       lng: entity.coordinates[0],
-      pointColor: withAlpha(brightAccent, isSelected ? 0.98 : layerStyle.alpha),
+      pointColor: withAlpha(
+        brightAccent,
+        (isSelected ? 0.98 : layerStyle.alpha) * renderOpacity,
+      ),
       pointAltitude: isSelected
         ? (pointAltitude + layerStyle.altitudeBoost) * zoomAltitudeMultiplier + 0.014
         : (pointAltitude + layerStyle.altitudeBoost) * zoomAltitudeMultiplier,
       pointRadius: isSelected
         ? pointRadius * layerStyle.radiusMultiplier * zoomPointMultiplier * 1.16
         : pointRadius * layerStyle.radiusMultiplier * zoomPointMultiplier,
+      renderOpacity,
     };
   });
 }
@@ -471,24 +498,24 @@ export function getLocalObjectRadius(
   isSelected: boolean,
 ) {
   const zoomProgress = getCameraZoomProgress(cameraHeight);
-  const convertedRadius = (pointRadiusDegrees * Math.PI) / 180 * globeRadius * 1.14;
-  const radiusFloor = interpolate(0.024, 0.032, zoomProgress);
-  const radiusCeiling = interpolate(0.046, 0.062, zoomProgress);
+  const convertedRadius = (pointRadiusDegrees * Math.PI) / 180 * globeRadius * 0.9;
+  const radiusFloor = interpolate(0.011, 0.016, zoomProgress);
+  const radiusCeiling = interpolate(0.022, 0.031, zoomProgress);
   const radius = clamp(convertedRadius, radiusFloor, radiusCeiling);
 
-  return isSelected ? radius * 1.18 : radius;
+  return isSelected ? radius * 1.14 : radius;
 }
 
 export function getLocalObjectDetail(cameraHeight: number) {
   if (cameraHeight <= 420_000) {
-    return 20;
+    return 26;
   }
 
   if (cameraHeight <= 900_000) {
-    return 16;
+    return 22;
   }
 
-  return 14;
+  return 18;
 }
 
 export function getLocalObjectRenderStyle(
@@ -501,8 +528,8 @@ export function getLocalObjectRenderStyle(
   const detail = getLocalObjectDetail(cameraHeight);
   const zoomProgress = getCameraZoomProgress(cameraHeight);
   const layerHaloBoost = getLocalObjectHaloBoost(entity.layerId);
-  const haloRadius = coreRadius + layerHaloBoost + interpolate(0.005, 0.008, zoomProgress);
-  const hitRadius = haloRadius + interpolate(0.01, 0.014, zoomProgress);
+  const haloRadius = coreRadius + layerHaloBoost + interpolate(0.0025, 0.0045, zoomProgress);
+  const hitRadius = haloRadius + interpolate(0.0065, 0.0105, zoomProgress);
 
   return {
     coreRadius,
@@ -512,7 +539,7 @@ export function getLocalObjectRenderStyle(
     haloOpacity: isSelected ? 0.26 : 0.11,
     emissiveIntensity: isSelected ? 0.34 : 0.19,
     selectionBeaconRadius: isSelected
-      ? haloRadius + interpolate(0.008, 0.012, zoomProgress)
+      ? haloRadius + interpolate(0.005, 0.008, zoomProgress)
       : null,
     selectionBeaconOpacity: isSelected ? interpolate(0.18, 0.24, zoomProgress) : 0,
   };
@@ -540,19 +567,19 @@ function getLocalObjectLayerLift(layerId: ExplorerVisibleEntity["layerId"]) {
 function getLocalObjectHaloBoost(layerId: ExplorerVisibleEntity["layerId"]) {
   switch (layerId) {
     case "pfas-sites":
-      return 0.0062;
-    case "wastewater-sites":
-      return 0.0056;
-    case "hazardous-sites":
-      return 0.005;
-    case "legal-markers":
-      return 0.0046;
-    case "power-plants":
-      return 0.0044;
-    case "industrial-sites":
       return 0.0042;
+    case "wastewater-sites":
+      return 0.0038;
+    case "hazardous-sites":
+      return 0.0034;
+    case "legal-markers":
+      return 0.0031;
+    case "power-plants":
+      return 0.003;
+    case "industrial-sites":
+      return 0.0028;
     default:
-      return 0.004;
+      return 0.0028;
   }
 }
 

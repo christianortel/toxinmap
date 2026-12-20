@@ -20,12 +20,13 @@ export function HeroSection() {
             Globe-first investigative atlas
           </div>
           <h1 className="display-title text-white">
-            The maps of contamination stop too early.
+            The reproductive-health story is scattered across separate maps.
           </h1>
           <p className="mt-8 max-w-2xl text-lg leading-8 text-[var(--foreground-muted)] md:text-xl">
-            DOWNSTREAM explores how industrial contamination records, emerging chemical
-            pathways, wildlife abnormalities, reproductive-health warning signs, and legal
-            pressure may begin to overlap across place and time.
+            ToxinMap brings reproductive-health research into the same geographic frame as
+            industrial releases, power infrastructure, wastewater pathways, endocrine-active
+            chemicals, ecological warnings, and legal history—without mistaking proximity for
+            proof.
           </p>
           <div className="mt-10 flex flex-wrap gap-4">
             <Button asChild variant="industrial" size="lg">
@@ -43,7 +44,7 @@ export function HeroSection() {
           <div className="surface-panel-soft self-start p-5 lg:ml-auto">
             <p className="eyebrow mb-3">Editorial posture</p>
             <p className="font-serif text-2xl tracking-[-0.05em] text-white">
-              A careful atlas for the signals public systems do not align cleanly enough to show.
+              See what is nearby. Follow the evidence. Keep uncertainty visible.
             </p>
             <div className="mt-5 grid gap-3">
               <div className="rounded-[20px] border border-white/10 bg-black/20 px-4 py-3">

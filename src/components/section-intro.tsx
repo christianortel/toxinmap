@@ -3,6 +3,7 @@ type SectionIntroProps = {
   title: string;
   body: string;
   align?: "left" | "split";
+  headingLevel?: 1 | 2;
 };
 
 export function SectionIntro({
@@ -10,7 +11,9 @@ export function SectionIntro({
   title,
   body,
   align = "split",
+  headingLevel = 1,
 }: SectionIntroProps) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <div
       className={`mb-10 grid gap-6 ${
@@ -19,7 +22,7 @@ export function SectionIntro({
     >
       <div>
         <p className="eyebrow mb-4">{eyebrow}</p>
-        <h2 className="section-title max-w-2xl text-white">{title}</h2>
+        <Heading className="section-title max-w-2xl text-white">{title}</Heading>
       </div>
       <p className="body-md max-w-2xl">{body}</p>
     </div>

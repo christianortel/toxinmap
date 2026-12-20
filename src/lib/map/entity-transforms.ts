@@ -33,6 +33,12 @@ function entityMatchesFilters(
   options: Omit<VisibleEntityOptions, "cameraBand" | "selectedEntityId" | "focusCoordinates">,
 ) {
   const layer = getLayerDefinition(entity.layerId);
+  const currentSnapshotYear = new Date().getFullYear();
+  const matchesTime =
+    options.activeYear >= currentSnapshotYear
+      ? entity.yearStart <= options.activeYear
+      : entity.yearStart <= options.activeYear &&
+        entity.yearEnd >= options.activeYear;
   const matchesChips =
     options.activeFilterChips.length === 0 ||
     options.activeFilterChips.every((chip) => entity.tags.includes(chip));
@@ -41,15 +47,14 @@ function entityMatchesFilters(
     options.activeGroups.includes(entity.layerGroup) &&
     options.activeLayerIds.includes(entity.layerId) &&
     Boolean(layer) &&
-    entity.yearStart <= options.activeYear &&
-    entity.yearEnd >= options.activeYear &&
+    matchesTime &&
     matchesChips
   );
 }
 
 const directPointCaps: Record<ExplorerCameraBand, Partial<Record<ExplorerLayerId, number>>> = {
   national: {
-    "industrial-sites": 40,
+    "industrial-sites": 6,
     "legal-markers": 48,
     "hazardous-sites": 52,
     "power-plants": 24,
@@ -132,11 +137,12 @@ const broadBandLayerMinimums: Record<
   Partial<Record<ExplorerLayerId, number>>
 > = {
   national: {
-    "industrial-sites": 4,
-    "legal-markers": 4,
-    "power-plants": 2,
+    "industrial-sites": 8,
+    "legal-markers": 6,
+    "hazardous-sites": 1,
+    "power-plants": 3,
     "wastewater-sites": 6,
-    "pfas-sites": 3,
+    "pfas-sites": 5,
     "air-toxics-regions": 4,
   },
   regional: {
@@ -155,12 +161,12 @@ const broadBandLayerMaximums: Record<
   Partial<Record<ExplorerLayerId, number>>
 > = {
   national: {
-    "industrial-sites": 10,
-    "legal-markers": 8,
-    "hazardous-sites": 0,
-    "power-plants": 3,
+    "industrial-sites": 16,
+    "legal-markers": 10,
+    "hazardous-sites": 4,
+    "power-plants": 5,
     "wastewater-sites": 12,
-    "pfas-sites": 5,
+    "pfas-sites": 6,
     "air-toxics-regions": 6,
     "reproductive-regions": 2,
     "sentinel-species": 2,
@@ -226,8 +232,8 @@ const broadBandLayerSourceFamilyRules: Record<
         {
           key: "usgs-pfas-tapwater",
           sourceIds: ["usgs-pfas-tapwater"],
-          min: 3,
-          max: 4,
+          min: 4,
+          max: 5,
         },
         {
           key: "atsdr-pfas-sites",
@@ -326,7 +332,7 @@ const cameraBandConfig: Record<
   national: {
     clusterCell: 15,
     directPriorityFloor: 235,
-    maxVisible: 44,
+    maxVisible: 52,
     focusRadiusMiles: Number.POSITIVE_INFINITY,
   },
   regional: {
@@ -1155,6 +1161,29 @@ function balanceBroadBandVisibleEntities(
     return true;
   }
 
+  if (cameraBand === "national") {
+    const pfasLongitudeRegions = [
+      { minimum: -180, maximum: -112 },
+      { minimum: -112, maximum: -100 },
+      { minimum: -100, maximum: -85 },
+      { minimum: -85, maximum: -60 },
+    ] as const;
+
+    for (const region of pfasLongitudeRegions) {
+      const regionalPfasEntity = entities.find(
+        (entity) =>
+          entity.layerId === "pfas-sites" &&
+          entity.coordinates[0] >= region.minimum &&
+          entity.coordinates[0] < region.maximum &&
+          entity.coordinates[1] >= 24 &&
+          entity.coordinates[1] <= 50,
+      );
+      if (regionalPfasEntity) {
+        addEntity(regionalPfasEntity);
+      }
+    }
+  }
+
   for (const [layerId, minimumCount] of Object.entries(minimums) as Array<
     [ExplorerLayerId, number | undefined]
   >) {
@@ -1162,7 +1191,12 @@ function balanceBroadBandVisibleEntities(
       continue;
     }
 
-    let addedForLayer = 0;
+    let addedForLayer = Array.from(selected.values()).filter(
+      (entity) => entity.layerId === layerId,
+    ).length;
+    if (addedForLayer >= minimumCount) {
+      continue;
+    }
     for (const entity of entities) {
       if (entity.layerId !== layerId) {
         continue;
@@ -1197,7 +1231,16 @@ function balanceBroadBandVisibleEntities(
     }
 
     for (const family of familyRule.families) {
-      let addedForFamily = 0;
+      let addedForFamily = Array.from(selected.values()).filter(
+        (entity) =>
+          entity.layerId === layerId &&
+          family.sourceIds.some((sourceId) =>
+            entity.sourceIds.includes(sourceId),
+          ),
+      ).length;
+      if (addedForFamily >= family.min) {
+        continue;
+      }
       for (const entity of entities) {
         if (entity.layerId !== layerId) {
           continue;

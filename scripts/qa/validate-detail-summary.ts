@@ -204,8 +204,10 @@ async function main() {
   const wastewaterDisplay = buildDetailDrawerDisplayState(wastewaterDetail);
   const industrialDisplay = buildDetailDrawerDisplayState(industrialDetail);
 
-  if (pfasSummary.rankedSources[0]?.id !== "usgs-pfas") {
-    throw new Error("Expected PFAS detail summary to rank USGS PFAS lineage first.");
+  if (pfasSummary.rankedSources[0]?.id !== "usgs-pfas-tapwater") {
+    throw new Error(
+      "Expected PFAS detail summary to rank the USGS tap-water dashboard lineage first.",
+    );
   }
 
   if (!pfasSummary.chemistrySpotlight.includes("PFAS")) {
@@ -214,11 +216,11 @@ async function main() {
 
   requireReadFirst(pfasSummary, {
     whatIncludes: "PFAS tap water sample",
-    sourceIncludes: "USGS PFAS",
+    sourceIncludes: "USGS Tap Water PFAS",
     measurementIncludes: "direct monitoring or sampling evidence",
   });
   requireSourceAction(pfasSummary, {
-    sourceId: "usgs-pfas",
+    sourceId: "usgs-pfas-tapwater",
     hrefIncludes: "usgs.gov",
   });
   requirePrimaryFacts(pfasSummary, {
@@ -226,7 +228,7 @@ async function main() {
     helperIncludes: "direct monitoring or sampling evidence",
   });
   requireDisplayWindow(pfasDisplay, {
-    primarySourceId: "usgs-pfas",
+    primarySourceId: "usgs-pfas-tapwater",
     context: "PFAS detail display",
   });
 

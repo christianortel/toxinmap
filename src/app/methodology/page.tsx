@@ -8,8 +8,8 @@ export default function MethodologyPage() {
     <div className="page-shell py-10 md:py-14">
       <SectionIntro
         eyebrow="Methodology"
-        title="A careful U.S. map for overlap, sequence, uncertainty, and missingness."
-        body="toxinmap.com is a public-interest exploratory map. It compares how official records, emerging chemical context, wastewater pathways, PFAS site records, and legal pressure become visible through different institutions and on different timelines."
+        title="How ToxinMap turns urgent questions into careful evidence."
+        body="The atlas begins with three questions: What is near this place? What documented or modeled pathways connect it? What changed over time? Reproductive-health research, environmental records, derived context, legal history, and editorial synthesis remain separate so overlap never masquerades as causation."
       />
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -31,7 +31,7 @@ export default function MethodologyPage() {
         <div className="surface-panel p-6 md:p-8">
           <p className="eyebrow mb-4">How to read overlap</p>
           <h3 className="font-serif text-3xl tracking-[-0.05em] text-white">
-            Dense signal does not mean simple proof.
+            Overlap is a lead, not a verdict.
           </h3>
           <div className="mt-5 space-y-4">
             <p className="body-md">
@@ -77,12 +77,110 @@ export default function MethodologyPage() {
                 certainty.
               </p>
             </div>
+            <div className="surface-panel-soft p-4 sm:col-span-2">
+              <p className="text-sm text-white">Not a local reproductive-health meter.</p>
+              <p className="mt-2 body-sm">
+                Reproductive evidence may summarize study-backed population trends only at the
+                geography actually studied. The current view-derived context layer does not
+                estimate local sperm concentration, ovarian reserve, infertility, or an
+                individual&apos;s reproductive health. Demographic fertility rates are not
+                biological measures.
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
       <section className="mt-10">
         <SectionIntro
+          headingLevel={2}
+          eyebrow="Reproductive evidence vocabulary"
+          title="Four measures that must never be collapsed into one fertility score."
+          body="ToxinMap uses the source's exact outcome, population, geography, period, method, and uncertainty. Broader estimates remain broad, and study observations remain tied to the people actually studied."
+        />
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="surface-panel-soft p-5">
+            <p className="eyebrow mb-3">Study observation</p>
+            <h3 className="font-serif text-2xl tracking-[-0.04em] text-white">
+              Semen measures
+            </h3>
+            <p className="mt-3 body-sm">
+              Sperm concentration, total sperm count, and motility are distinct study measures.
+              A global meta-analysis can describe included study samples; it cannot be converted
+              into an unsupported city or neighborhood heatmap.
+            </p>
+            <a
+              className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
+              href="https://academic.oup.com/humupd/article/29/2/157/6824414"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Review the global sperm-count study
+            </a>
+          </div>
+          <div className="surface-panel-soft p-5">
+            <p className="eyebrow mb-3">Study or clinical cohort</p>
+            <h3 className="font-serif text-2xl tracking-[-0.04em] text-white">
+              Ovarian reserve
+            </h3>
+            <p className="mt-3 body-sm">
+              Anti-Mullerian hormone and antral follicle count can help characterize ovarian
+              reserve in defined settings. They are not a regional &quot;egg production&quot;
+              measure and do not independently predict an individual&apos;s reproductive outcome.
+            </p>
+            <a
+              className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
+              href="https://www.asrm.org/practice-guidance/practice-committee-documents/testing-and-interpreting-measures-of-ovarian-reserve-a-committee-opinion-2020/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Read the ASRM interpretation guidance
+            </a>
+          </div>
+          <div className="surface-panel-soft p-5">
+            <p className="eyebrow mb-3">Population estimate</p>
+            <h3 className="font-serif text-2xl tracking-[-0.04em] text-white">
+              Infertility prevalence
+            </h3>
+            <p className="mt-3 body-sm">
+              Infertility prevalence is a population estimate with male, female, combined, and
+              unexplained factors. It is not a measurement of sperm count, ovarian reserve, or
+              environmental exposure.
+            </p>
+            <a
+              className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
+              href="https://www.who.int/publications/i/item/978920068315"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Review the WHO prevalence estimates
+            </a>
+          </div>
+          <div className="surface-panel-soft p-5">
+            <p className="eyebrow mb-3">Demographic context</p>
+            <h3 className="font-serif text-2xl tracking-[-0.04em] text-white">
+              Total fertility rate
+            </h3>
+            <p className="mt-3 body-sm">
+              Total fertility rate means births per woman. It is shaped by social, economic,
+              behavioral, and policy conditions and is never presented as biological fertility,
+              infertility, semen quality, or ovarian reserve.
+            </p>
+            <a
+              className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
+              href="https://data.worldbank.org/indicator/SP.DYN.TFRT.IN"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Inspect the World Bank indicator
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-10">
+        <SectionIntro
+          headingLevel={2}
           eyebrow="Layer groups"
           title="Every group carries a different burden of proof."
           body="The map uses group framing to keep official registries, emerging research context, wildlife warning, reproductive context, and legal pressure legible without pretending they mean the same thing."
@@ -106,6 +204,13 @@ export default function MethodologyPage() {
             <p className="text-sm text-white">Not a direct personal exposure meter</p>
             <p className="mt-2 body-sm">
               The map does not claim to know each person&apos;s dose, body burden, or medical risk.
+            </p>
+          </div>
+          <div className="surface-panel-soft p-4">
+            <p className="text-sm text-white">Not a synthetic reproductive-outcome map</p>
+            <p className="mt-2 body-sm">
+              Environmental overlap is never converted into invented local semen, ovarian-reserve,
+              infertility, cancer, or reproductive-risk values.
             </p>
           </div>
           <div className="surface-panel-soft p-4">

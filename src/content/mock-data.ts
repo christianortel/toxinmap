@@ -31,15 +31,15 @@ export const sourceRegistry: SourceRecord[] = mockSources;
 
 export const editorialBlocks = [
   {
-    eyebrow: "A public-interest lens",
-    title: "Not every warning arrives through the same institution.",
+    eyebrow: "The public-interest question",
+    title: "What is near us, what may move, and what changed?",
     body:
-      "Some signals appear first in monitoring, some in wildlife, some in litigation, and some in bodies of literature that never become everyday public maps. DOWNSTREAM is designed to hold those categories apart while still letting them be seen together.",
+      "ToxinMap brings facility records, water pathways, detections, reproductive research, legal history, and community concern into one source-aware view so people can investigate relationships that public systems rarely show together.",
   },
   {
     eyebrow: "Scientific caution",
-    title: "Overlap is not causation.",
+    title: "Closeness is a reason to investigate—not proof of harm.",
     body:
-      "The product is intentionally explicit about uncertainty, missingness, and the difference between evidence classes. It is designed to support careful investigation, not mechanistic overclaiming.",
+      "Every layer preserves its evidence class, geographic resolution, uncertainty, and source. Proximity can guide better questions, but it cannot establish dose, diagnosis, responsibility, or causation.",
   },
 ];

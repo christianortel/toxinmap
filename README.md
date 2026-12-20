@@ -1,8 +1,53 @@
 # toxinmap.com
 
-A U.S. toxin map.
+See what is nearby. Follow the evidence. Keep uncertainty visible.
 
-toxinmap.com is a U.S.-first toxin map for exploring toxic releases, PFAS contamination context, wastewater pathways, modeled air-toxics screening, and literature-backed emerging chemical concern near real places.
+## Open the satellite atlas
+
+Run `npm run dev -- --hostname 127.0.0.1` and open [the globe](http://127.0.0.1:3000/).
+The globe works without Postgres. It opens on the 2024 U.S. Toxics Release Inventory and includes ten reporting years. Each light represents a county or equivalent, positioned at its largest reporting facility by total mass. The size and color reflect reported pounds. The glow has no geographical extent and does not describe exposure.
+Select a state or territory, filter by release pathway, and play the timeline from 2015 through 2024. Use the bars in a [county record](http://127.0.0.1:3000/?record=tx-harris) to compare its reports. Annual totals include disposal and underground injection. Daily averages divide the selected annual total by the number of days in that year.
+
+Search the [2024 chemical maps](http://127.0.0.1:3000/?compound=benzene) by name or identifier. The index has 518 positive reporting categories, including grouped chemicals. Earlier years show up to five leading categories per area. Changes in reporting requirements and participating facilities can affect comparisons.
+
+### Look up facilities near you
+
+Open the [facility finder](http://127.0.0.1:3000/?nearby=1). Choose device location, search a city or ZIP, enter latitude and longitude, or drop a pin. Zooming into a 2024 release map switches the dots from county totals to EPA reporting sites. Earlier years remain county views. The 2024 snapshot includes 15,942 reporting facilities with positive on-site amounts and 54,666 facility–chemical pairs. At shared coordinates, each facility has its own report.
+
+Choose a radius from 1 to 100 miles. Select a chemical or pathway to update the map and totals. A radius describes straight-line distance. It does not model wind, water flow or exposure. Open a site to see its address, chemical inventory and EPA forms. Select a chemical for precise pounds and links to the [human health](docs/HUMAN_EFFECTS.md) and [wildlife](docs/WILDLIFE_EFFECTS.md) evidence. [This example](http://127.0.0.1:3000/?facility=08066MBLLCBILLI&substance=benzene) opens a New Jersey facility’s benzene report.
+
+The 2024 Census Gazetteer supplies 33,791 ZIP tabulation area reference points and 32,333 places. ZIP and town searches can start miles away from a particular address. Device location requires permission. The finder calculates distances in the browser. Shared facility links omit the device location. USGS can receive tile requests for the viewed area when loading detailed imagery.
+
+### Trace paths near a point
+
+Choose **Trace wind** or **Trace water** in nearby results or on a facility report. Try [wind around Pittsburgh](http://127.0.0.1:3000/?example=pittsburgh&flow=air) and [the Pittsburgh rivers](http://127.0.0.1:3000/?example=pittsburgh&flow=water). The outer radius selects sites. A second adjustable distance identifies paths passing close to your pin. Rows sort by the shortest gap. Select a row or marker to highlight a path and inspect that facility's reported chemicals. The map draws up to eight paths at a time, with an option to isolate one.
+
+The manual wind starts from 110° at 8 mph for three hours. Drag the dial or use arrow keys. The optional [NWS forecast](docs/WIND.md) uses a rounded location and applies each hourly wind uniformly over the area. Air paths must get closer than the source to count. [Reported receiving waters](docs/RECEIVING.md) link to [directed USGS river paths](docs/RIVERS.md) where a nearby name matches. No line is drawn to an unrelated stream. The outfall is unknown.
+
+These comparisons combine 2024 reporting locations with hypothetical travel. The animation indicates direction. It cannot reconstruct a release, estimate concentration, identify drinking water sources or measure exposure. A site can be missing because the TRI program does not cover it, no matching release was reported, a radius or chemical filter excluded it, or no route could be matched.
+
+Use Layers to add historical water samples, permits and wildlife studies. They retain their own dates when the timeline changes.
+Hover a point to preview it, click for sources or click between markers for
+a radius search. A selected record has a shareable URL, for example
+[the Connecticut green frog study](http://127.0.0.1:3000/?record=connecticut-green-frogs).
+The [advanced explorer](http://127.0.0.1:3000/explore) retains the existing
+database-backed facilities, legal records, filters and timeline. Use the
+managed `npm run local:up` workflow for that stack.
+
+- Run `npm run qa:atlas` against a running instance to test desktop and touch interactions.
+- Run `npm run qa:facilities` for the ZIP, GPS, site profile, chemical amounts, shared-coordinate, mobile and direct-link checks.
+- Run `npm run qa:transport` for offline trajectory and data checks. Run `npm run qa:paths` against the local app for desktop and phone interactions. The latter supplies a fixed forecast for repeatable timing and error tests.
+- Build the local site snapshot with `node scripts/etl/build-tri-facilities.mjs` after building the 2024 chemical index. Run `python scripts/etl/build_atlas_zips.py` for the 2024 Census location indexes. Both support `--check`.
+- Rebuild county releases with `node scripts/etl/build-release-atlas.mjs` after fetching the national EPA TRI basic file. Pass `--check` to compare the published snapshot.
+- Run `node scripts/etl/build-tri-history.mjs --download` to fetch the earlier [EPA national files](https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-calendar-years-1987-present) and regenerate the annual series. Rebuild the 2024 chemical index with `node scripts/etl/build-chemical-index.mjs`. Both accept `--check` to verify the snapshots against local inputs.
+- Run `node --import tsx scripts/qa/validate-chemical-history.mjs` to verify rankings, totals and county/category joins without needing the source CSVs.
+- Rebuild the water records with `python scripts/etl/build_water_atlas.py` after the USGS PFAS, USGS pharmaceuticals and EPA NPDES imports.
+- The 12 study summaries in `src/data/wildlife.ts` cite their publications. Markers locate institutions or study areas and are excluded from release rankings. [Animal reference photos and credits](docs/WILDLIFE_CREDITS.md) illustrate the species or group.
+- See [imagery credits and rebuild instructions](docs/ASSET_PROVENANCE.md) and the [project charter](docs/MISSION_AND_EDITORIAL_CHARTER.md).
+
+ToxinMap is a global-horizon, U.S.-first reproductive-health and environmental-accountability atlas. It is designed to connect carefully sourced reproductive research with industrial releases, PFAS and wastewater pathways, power infrastructure, ecological warning, public-health context, and legal history across place and time.
+
+The atlas focuses on U.S. data. River paths cover a subset of reported discharges in the contiguous states. Worldwide coverage, measured reproductive outcomes, cancer context and structured lawsuit histories remain open work. The [project charter](docs/MISSION_AND_EDITORIAL_CHARTER.md) describes the scope and editorial standards.
 
 ## Concept framing
 
@@ -16,7 +61,9 @@ It is a public-interest map designed to make different evidence classes legible 
 - literature evidence
 - editorial case study
 
-The core product rule is simple: overlap does not equal proof.
+The core product rule is simple: overlap is a lead, not a verdict.
+
+Reproductive outcomes and environmental context are separate lenses. The current view-derived endocrine pathway layer is not sperm-count, ovarian-reserve, infertility, cancer, or other local health-outcome data.
 
 ## Integrated source plan
 

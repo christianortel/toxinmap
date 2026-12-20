@@ -7,6 +7,7 @@ import {
   Group,
   MeshBasicMaterial,
   Mesh,
+  MeshPhongMaterial,
   MeshStandardMaterial,
   SphereGeometry,
 } from "three";
@@ -24,8 +25,14 @@ import {
   type ExplorerEntityActivation,
 } from "@/lib/map/entity-activation";
 import {
+  buildPublicGlobeTileUrl,
+  LOCAL_GLOBE_TILE_MAX_LEVEL,
+  REGIONAL_GLOBE_TILE_MAX_LEVEL,
+} from "@/lib/map/globe-surface";
+import {
   buildGlobeRenderableEntities,
   buildMapInspectionLabels,
+  getOpaqueThreeColor,
   getLocalObjectRenderStyle,
   mixColor,
   splitGlobeRenderableEntities,
@@ -65,7 +72,7 @@ declare global {
   }
 }
 
-const EARTH_TEXTURE_URL = "/textures/earth-night.jpg";
+const EARTH_TEXTURE_URL = "/textures/earth-natural-day.jpg";
 const EARTH_TOPOLOGY_URL = "/textures/earth-topology.png";
 
 function logGlobeStage(stage: InitStage, details?: Record<string, unknown>) {
@@ -108,6 +115,7 @@ export function ThreeSafeGlobe({
   const [cameraHeight, setLocalCameraHeight] = useState(HOME_VIEW.height);
   const [globeRadius, setGlobeRadius] = useState(100);
   const selectedEntityId = useExplorerStore((state) => state.selectedEntityId);
+  const layerOpacities = useExplorerStore((state) => state.layerOpacities);
   const cameraTarget = useExplorerStore((state) => state.cameraTarget);
   const setSelectedEntityId = useExplorerStore((state) => state.setSelectedEntityId);
   const setCameraTarget = useExplorerStore((state) => state.setCameraTarget);
@@ -125,6 +133,34 @@ export function ThreeSafeGlobe({
     directionalLight.position.set(1.15, 1.18, 1.5);
     return [ambientLight, directionalLight];
   }, []);
+  const globeMaterial = useMemo(
+    () =>
+      new MeshPhongMaterial({
+        color: "#dbe5ea",
+        emissive: "#0b1117",
+        emissiveIntensity: cameraBand === "local" ? 0.12 : 0.18,
+        specular: "#375868",
+        shininess: cameraBand === "local" ? 11 : 8,
+        bumpScale: cameraBand === "local" ? 0.55 : 0.42,
+      }),
+    [cameraBand],
+  );
+  const globeTileProps = useMemo(
+    () => {
+      if (cameraBand === "national") {
+        return {};
+      }
+
+      return {
+        globeTileEngineUrl: buildPublicGlobeTileUrl,
+        globeTileEngineMaxLevel:
+          cameraBand === "local"
+            ? LOCAL_GLOBE_TILE_MAX_LEVEL
+            : REGIONAL_GLOBE_TILE_MAX_LEVEL,
+      } as unknown as Record<string, unknown>;
+    },
+    [cameraBand],
+  );
 
   const pointResolution = getCameraPointResolution(cameraHeight, cameraBand);
 
@@ -133,9 +169,10 @@ export function ThreeSafeGlobe({
       cameraBand,
       cameraHeight,
       selectedEntityId,
+      layerOpacities,
       resolveAccentColor,
     });
-  }, [cameraBand, cameraHeight, entities, selectedEntityId]);
+  }, [cameraBand, cameraHeight, entities, layerOpacities, selectedEntityId]);
 
   const { pointEntities, objectEntities } = useMemo(
     () => splitGlobeRenderableEntities(renderData, cameraBand),
@@ -367,7 +404,16 @@ export function ThreeSafeGlobe({
   }
 
   if (!GlobeComponent || viewport.width === 0 || viewport.height === 0) {
-    return <div className="absolute inset-0 bg-[#05070a]" />;
+    return (
+      <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_50%_42%,#18262d,#05070a_48%)]">
+        <div className="text-center">
+          <div className="mx-auto h-16 w-16 animate-spin rounded-full border border-white/10 border-t-[#b9d7e2] shadow-[0_0_60px_rgba(99,166,190,0.2)]" />
+          <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.32em] text-white/55">
+            Loading Three.js terrain
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -377,12 +423,16 @@ export function ThreeSafeGlobe({
         width={viewport.width}
         height={viewport.height}
         backgroundColor="rgba(0,0,0,0)"
+        {...globeTileProps}
         showGlobe
-        showAtmosphere
-        atmosphereColor="#88b8d4"
-        atmosphereAltitude={0.11}
+        showAtmosphere={cameraBand !== "local"}
+        showGraticules={cameraBand === "national"}
+        atmosphereColor="#91aeb9"
+        atmosphereAltitude={cameraBand === "national" ? 0.06 : 0.07}
         globeImageUrl={EARTH_TEXTURE_URL}
         bumpImageUrl={EARTH_TOPOLOGY_URL}
+        globeCurvatureResolution={cameraBand === "local" ? 8 : 6}
+        globeMaterial={globeMaterial}
         waitForGlobeReady
         animateIn={false}
         rendererConfig={{
@@ -413,19 +463,22 @@ export function ThreeSafeGlobe({
             isSelected,
           );
           const group = new Group();
+          const materialColor = getOpaqueThreeColor(entity.pointColor);
           const coreGeometry = new SphereGeometry(
             renderStyle.coreRadius,
             renderStyle.detail,
             renderStyle.detail,
           );
           const coreMaterial = new MeshStandardMaterial({
-            color: entity.pointColor,
-            emissive: entity.pointColor,
+            color: materialColor,
+            emissive: materialColor,
             emissiveIntensity: renderStyle.emissiveIntensity,
             metalness: 0.05,
             roughness: 0.42,
             transparent: true,
-            opacity: entity.id === selectedEntityId ? 0.98 : 0.9,
+            opacity:
+              (entity.id === selectedEntityId ? 0.98 : 0.9) *
+              entity.renderOpacity,
           });
           const coreMesh = new Mesh(coreGeometry, coreMaterial);
 
@@ -435,9 +488,9 @@ export function ThreeSafeGlobe({
             Math.max(renderStyle.detail - 2, 10),
           );
           const haloMaterial = new MeshBasicMaterial({
-            color: entity.pointColor,
+            color: materialColor,
             transparent: true,
-            opacity: renderStyle.haloOpacity,
+            opacity: renderStyle.haloOpacity * entity.renderOpacity,
             depthWrite: false,
           });
           const haloMesh = new Mesh(haloGeometry, haloMaterial);
@@ -463,9 +516,10 @@ export function ThreeSafeGlobe({
               Math.max(renderStyle.detail - 3, 10),
             );
             const beaconMaterial = new MeshBasicMaterial({
-              color: mixColor(entity.pointColor, 0.36),
+              color: mixColor(materialColor, 0.36),
               transparent: true,
-              opacity: renderStyle.selectionBeaconOpacity,
+              opacity:
+                renderStyle.selectionBeaconOpacity * entity.renderOpacity,
               depthWrite: false,
             });
             const beaconMesh = new Mesh(beaconGeometry, beaconMaterial);

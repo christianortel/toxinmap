@@ -41,6 +41,8 @@ export const mockCaseStudies: CaseStudyRecord[] = [
     hero: {
       eyebrow: "Featured case",
       imageHint: "Dark river basin at dusk with industrial glow on the horizon",
+      imageUrl: "/editorial/cape-fear-basin.webp",
+      imageAlt: "Aerial view of a winding coastal river basin with a distant industrial complex at dusk.",
     },
   },
   {
@@ -77,6 +79,8 @@ export const mockCaseStudies: CaseStudyRecord[] = [
     hero: {
       eyebrow: "Sentinel species",
       imageHint: "Cold freshwater shoreline and research sampling scene",
+      imageUrl: "/editorial/great-lakes-field-research.webp",
+      imageAlt: "Environmental field researchers collecting water samples from a cold freshwater shoreline.",
     },
   },
   {
@@ -113,6 +117,8 @@ export const mockCaseStudies: CaseStudyRecord[] = [
     hero: {
       eyebrow: "Corridor profile",
       imageHint: "Night industrial corridor with river and stacks under low cloud",
+      imageUrl: "/editorial/gulf-industrial-corridor.webp",
+      imageAlt: "Wide nighttime view of a river running through a dense industrial corridor.",
     },
   },
   {
@@ -149,6 +155,8 @@ export const mockCaseStudies: CaseStudyRecord[] = [
     hero: {
       eyebrow: "Diffuse pathway",
       imageHint: "Agricultural fields, drainage ditches, and overcast rural horizon",
+      imageUrl: "/editorial/midwest-biosolids-farmland.webp",
+      imageAlt: "Aerial view of Upper Midwest farmland and a drainage channel beneath an overcast sky.",
     },
   },
   {
@@ -185,6 +193,8 @@ export const mockCaseStudies: CaseStudyRecord[] = [
     hero: {
       eyebrow: "Estuary context",
       imageHint: "Tidal industrial estuary with muted city glow and dark water",
+      imageUrl: "/editorial/delaware-estuary-research.webp",
+      imageAlt: "Tidal estuary at blue hour with marsh, a monitoring buoy, a research skiff, and distant infrastructure.",
     },
   },
   {
@@ -221,6 +231,8 @@ export const mockCaseStudies: CaseStudyRecord[] = [
     hero: {
       eyebrow: "Legal context",
       imageHint: "Industrial river valley with archive-paper editorial mood",
+      imageUrl: "/editorial/ohio-river-watershed.webp",
+      imageAlt: "Elevated dusk view of a wooded Ohio River valley with bridges and industrial infrastructure.",
     },
   },
 ];

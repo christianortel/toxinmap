@@ -10,7 +10,7 @@ import { EvidenceBadge } from "@/components/evidence-badge";
 import { ErrorState } from "@/components/error-state";
 import { LoadingSkeleton } from "@/components/loading-skeleton";
 import { SourceBadge } from "@/components/source-badge";
-import { UncertaintyBadge } from "@/components/uncertainty-badge";
+import { ConfidenceBadge } from "@/components/uncertainty-badge";
 import { fetchJson } from "@/lib/api";
 import { getChemicalMarkerLabel } from "@/lib/data/chemistry";
 import {
@@ -35,14 +35,14 @@ import { useExplorerStore } from "@/store/explorer-store";
 const backendLabels: Record<ExplorerEntityDetail["backend"], string> = {
   database: "DB-backed",
   "etl-file": "ETL-backed",
-  mock: "Mock-backed",
+  mock: "Curated context",
 };
 
 const backendDescriptions: Record<ExplorerEntityDetail["backend"], string> = {
   database: "This record is coming from the live database-backed atlas path.",
   "etl-file":
     "This record is coming from normalized EPA, ATSDR, or USGS ETL files on disk while PostGIS is unavailable.",
-  mock: "This record is currently coming from the curated fallback dataset rather than a live ingest output.",
+  mock: "This contextual record is maintained editorially and is not presented as a live measurement.",
 };
 
 type DetailDrawerShellProps = {
@@ -71,7 +71,8 @@ export function DetailDrawerShell({
   const { data, error, isLoading } = useQuery({
     enabled: Boolean(entityId),
     queryKey: ["entity-detail", entityId],
-    queryFn: () => fetchJson<ExplorerEntityDetail>(`/api/entities/${entityId}`),
+    queryFn: ({ signal }) =>
+      fetchJson<ExplorerEntityDetail>(`/api/entities/${entityId}`, { signal }),
   });
   const detail = data ?? null;
   const resolvedEntity = detail ?? entity;
@@ -438,7 +439,7 @@ export function DetailDrawerShell({
                           {Math.max(1, Math.round(result.distanceMiles))} mi
                         </span>
                         <div className="mt-2 flex justify-end">
-                          <UncertaintyBadge level={result.entity.confidenceLevel} />
+                          <ConfidenceBadge level={result.entity.confidenceLevel} />
                         </div>
                       </div>
                     </button>
@@ -560,7 +561,7 @@ export function DetailDrawerShell({
               </span>
             ) : null}
             <EvidenceBadge evidence={resolvedEntity.evidenceType} />
-            <UncertaintyBadge level={resolvedEntity.confidenceLevel} />
+            <ConfidenceBadge level={resolvedEntity.confidenceLevel} />
           </div>
           <h3 className="mt-3 font-serif text-[1.75rem] leading-tight tracking-[-0.05em] text-white">
             {resolvedEntity.title}

@@ -1,5 +1,5 @@
 import { count, sql } from "drizzle-orm";
-import { db, sql as sqlClient } from "@/db/client";
+import { closeDbConnection, getDb } from "@/db/client";
 import {
   hazardousSites,
   healthConcernContext,
@@ -15,7 +15,14 @@ import {
   fertilityTrends,
 } from "@/db/schema";
 
+function validPointPredicate(pointSql: ReturnType<typeof sql>) {
+  return sql`${pointSql} IS NOT NULL
+    AND ST_X(${pointSql}) BETWEEN -180 AND 180
+    AND ST_Y(${pointSql}) BETWEEN -90 AND 90`;
+}
+
 async function main() {
+  const db = getDb();
   if (!db) {
     console.error("DATABASE_URL is not configured.");
     process.exitCode = 1;
@@ -30,6 +37,7 @@ async function main() {
     [{ powerPlantCount }],
     [{ hazardousSiteCount }],
     [{ legalMarkerCount }],
+    [{ legalContextRecordCount }],
     [{ sentinelSpeciesCount }],
     [{ reproductiveIndicatorCount }],
     [{ spermStudyCount }],
@@ -39,34 +47,47 @@ async function main() {
     db
       .select({ industrialCount: count() })
       .from(industrialSites)
-      .where(sql`${industrialSites.location} IS NOT NULL`),
+      .where(validPointPredicate(sql`${industrialSites.location}`)),
     db.select({ toxicReleaseCount: count() }).from(toxicReleaseRecords),
     db
       .select({ pfasCount: count() })
       .from(pfasSites)
-      .where(sql`${pfasSites.location} IS NOT NULL`),
+      .where(validPointPredicate(sql`${pfasSites.location}`)),
     db
       .select({ wastewaterCount: count() })
       .from(wastewaterSites)
-      .where(sql`${wastewaterSites.outfallLocation} IS NOT NULL`),
+      .where(validPointPredicate(sql`${wastewaterSites.outfallLocation}`)),
     db
       .select({ powerPlantCount: count() })
       .from(powerPlants)
-      .where(sql`${powerPlants.location} IS NOT NULL`),
+      .where(validPointPredicate(sql`${powerPlants.location}`)),
     db
       .select({ hazardousSiteCount: count() })
       .from(hazardousSites)
-      .where(sql`${hazardousSites.boundary} IS NOT NULL`),
-    db.select({ legalMarkerCount: count() }).from(healthConcernContext),
+      .where(validPointPredicate(sql`ST_Centroid(${hazardousSites.boundary})`)),
+    db
+      .select({
+        legalMarkerCount: sql<number>`count(distinct ${healthConcernContext.id})`,
+      })
+      .from(healthConcernContext)
+      .innerJoin(
+        industrialSites,
+        sql`${industrialSites.slug} = concat('frs-', ${healthConcernContext.metadata}->>'frsId')`,
+      )
+      .where(
+        sql`${validPointPredicate(sql`${industrialSites.location}`)}
+          AND ${healthConcernContext.layerGroup} = ${"legal"}`,
+      ),
+    db.select({ legalContextRecordCount: count() }).from(healthConcernContext),
     db
       .select({ sentinelSpeciesCount: count() })
       .from(sentinelSpeciesRecords)
-      .where(sql`${sentinelSpeciesRecords.location} IS NOT NULL`),
+      .where(validPointPredicate(sql`${sentinelSpeciesRecords.location}`)),
     db.select({ reproductiveIndicatorCount: count() }).from(reproductiveIndicators),
     db
       .select({ spermStudyCount: count() })
       .from(spermStudies)
-      .where(sql`${spermStudies.location} IS NOT NULL`),
+      .where(validPointPredicate(sql`${spermStudies.location}`)),
     db.select({ fertilityTrendCount: count() }).from(fertilityTrends),
     db.select({ sourceCount: count() }).from(sourceRegistry),
   ]);
@@ -81,7 +102,8 @@ async function main() {
         wastewaterSites: wastewaterCount,
         powerPlants: powerPlantCount,
         hazardousSites: hazardousSiteCount,
-        legalMarkers: legalMarkerCount,
+        legalMapMarkers: legalMarkerCount,
+        legalContextRecords: legalContextRecordCount,
         sentinelSpeciesRecords: sentinelSpeciesCount,
         reproductiveIndicators: reproductiveIndicatorCount,
         spermStudies: spermStudyCount,
@@ -93,7 +115,7 @@ async function main() {
     ),
   );
 
-  await sqlClient?.end({ timeout: 5 });
+  await closeDbConnection();
 }
 
 main().catch((error) => {

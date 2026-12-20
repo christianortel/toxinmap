@@ -13,6 +13,7 @@ export function FilterChip({ active, label, onClick }: FilterChipProps) {
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={Boolean(active)}
       className={cn(
         "rounded-full border px-4 py-2 text-xs uppercase tracking-[0.22em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[rgba(7,9,11,0.85)]",
         active

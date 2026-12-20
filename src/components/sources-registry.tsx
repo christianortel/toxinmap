@@ -25,7 +25,8 @@ import type { SourceRegistryEntry } from "@/types/sources";
 export function SourcesRegistry() {
   const { data, error, isLoading } = useQuery({
     queryKey: ["sources"],
-    queryFn: () => fetchJson<SourceRegistryEntry[]>("/api/sources"),
+    queryFn: ({ signal }) =>
+      fetchJson<SourceRegistryEntry[]>("/api/sources", { signal }),
   });
 
   const groupedSources = useMemo(() => getSourcesGroupedByTier(data ?? []), [data]);
@@ -38,7 +39,7 @@ export function SourcesRegistry() {
     return (
       <ErrorState
         title="Source registry unavailable"
-        body="The source registry API failed during the mock fetch step."
+        body="The source registry could not be reached. Check the application connection and try again."
       />
     );
   }

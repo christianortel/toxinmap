@@ -62,7 +62,6 @@ export function loadLocalEnv() {
   const envCandidates = [
     path.join(projectRoot, ".env.local"),
     path.join(projectRoot, ".env"),
-    path.join(projectRoot, ".env.example"),
   ];
 
   for (const candidate of envCandidates) {

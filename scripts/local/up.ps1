@@ -151,7 +151,7 @@ try {
     $seedProcess = Invoke-WithNormalizedProcessPath {
       Start-Process `
         -FilePath $nodePath `
-        -ArgumentList @("scripts/local/run-ts.mjs", "scripts/local/seed-home-atlas-cache.ts", "--force") `
+        -ArgumentList @("scripts/local/run-ts.mjs", "scripts/local/seed-home-atlas-cache.ts") `
         -WorkingDirectory $projectRoot `
         -WindowStyle Hidden `
         -PassThru

@@ -5,7 +5,7 @@ import { getEntities } from "@/lib/data/repository";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const query = parseEntityQuery(searchParams);
-  const entities = await getEntities(query);
+  const entities = await getEntities({ ...query, limit: query.limit ?? 120 });
 
   const encoder = new TextEncoder();
   let index = 0;
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   return new NextResponse(stream, {
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
+      "cache-control": "public, s-maxage=60, stale-while-revalidate=300",
     },
   });
 }

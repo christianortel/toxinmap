@@ -22,12 +22,7 @@ if (-not $availableBrowsers) {
 
 $baseUrl = if ($env:SMOKE_BASE_URL) { $env:SMOKE_BASE_URL } else { "http://127.0.0.1:3000" }
 $runId = [guid]::NewGuid().ToString("N")
-$resultDir = Join-Path $runtimeDir "browser-e2e"
-$resultPath = Join-Path $resultDir "$runId.json"
-New-Item -ItemType Directory -Path $resultDir -Force | Out-Null
-if (Test-Path $resultPath) {
-  Remove-Item $resultPath -Force -ErrorAction SilentlyContinue
-}
+$resultUrl = "$baseUrl/api/e2e/browser-result?runId=$runId"
 
 $targetUrl = "$baseUrl/?e2e=1&e2eAuto=browser&e2eAutoClose=1&e2eRunId=$runId&groups=official,emerging,legal"
 $winningBrowser = $null
@@ -72,10 +67,6 @@ Stop-StaleBrowserValidationProcesses
 
 try {
   foreach ($candidateBrowser in $availableBrowsers) {
-    if (Test-Path $resultPath) {
-      Remove-Item $resultPath -Force -ErrorAction SilentlyContinue
-    }
-
     foreach ($argumentSet in @(
       @(
         "--no-first-run",
@@ -100,8 +91,16 @@ try {
       $lastObservedStamp = $null
 
       while ((Get-Date) -lt $attemptDeadline) {
-        if (Test-Path $resultPath) {
-          $result = Get-Content $resultPath -Raw | ConvertFrom-Json
+        $result = $null
+        try {
+          $result = Invoke-RestMethod -Method Get -Uri $resultUrl -TimeoutSec 5
+        } catch {
+          if ($_.Exception.Response -and $_.Exception.Response.StatusCode.value__ -ne 404) {
+            throw
+          }
+        }
+
+        if ($result) {
           $lastObservedResult = $result
           $resultStamp = "$($result.status)|$($result.step)|$($result.recordedAt)"
           if ($resultStamp -ne $lastObservedStamp) {
@@ -167,9 +166,6 @@ try {
   throw "Browser interaction validation did not find a working installed browser."
 } finally {
   Stop-StaleBrowserValidationProcesses
-  if ($winningBrowser -and (Test-Path $resultPath)) {
-    Remove-Item $resultPath -Force -ErrorAction SilentlyContinue
-  }
   $profileDir = Join-Path $runtimeDir "browser-validation-profile-$runId"
   if (Test-Path $profileDir) {
     Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue

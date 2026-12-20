@@ -98,6 +98,29 @@ async function main() {
     cameraHeight: 320_000,
     selectedEntityId: null,
   });
+  const dimmedRenderableEntities = buildGlobeRenderableEntities(visibleEntities, {
+    cameraBand: "local",
+    cameraHeight: 320_000,
+    selectedEntityId: null,
+    layerOpacities: {
+      "pfas-sites": 0.25,
+    },
+  });
+  const dimmedPfasEntity = dimmedRenderableEntities.find(
+    (entity) => entity.id === "local-point",
+  );
+  const undimmedPfasEntity = unselectedRenderableEntities.find(
+    (entity) => entity.id === "local-point",
+  );
+  if (
+    dimmedPfasEntity?.renderOpacity !== 0.25 ||
+    !dimmedPfasEntity.pointColor.endsWith(", 0.23)") ||
+    undimmedPfasEntity?.renderOpacity !== 1
+  ) {
+    throw new Error(
+      "Expected per-layer opacity to reach renderer-ready entities and multiply marker alpha.",
+    );
+  }
 
   const localSplit = splitGlobeRenderableEntities(selectedRenderableEntities, "local");
 

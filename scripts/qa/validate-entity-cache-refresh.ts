@@ -1,9 +1,4 @@
-import { sql as sqlClient } from "@/db/client";
-
-type EntitiesResponse = Array<{
-  id: string;
-  layerId: string;
-}>;
+import { closeDbConnection, getSql } from "@/db/client";
 
 const TEMP_INDUSTRIAL_SLUG = "cache-refresh-industrial-temp";
 const TEMP_FRS_ID = "CACHE-REFRESH-FRS-001";
@@ -12,17 +7,25 @@ function getBaseUrl() {
   return process.env.SMOKE_BASE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:3000";
 }
 
-async function fetchEntities(baseUrl: string) {
+async function fetchTempEntityPresence(baseUrl: string) {
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const response = await fetch(`${baseUrl}/api/entities`, { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error(`Expected /api/entities to return 200, received ${response.status}.`);
+      const response = await fetch(
+        `${baseUrl}/api/entities/${TEMP_INDUSTRIAL_SLUG}`,
+        { cache: "no-store" },
+      );
+      if (response.status === 404) {
+        return false;
+      }
+      if (response.ok) {
+        return true;
       }
 
-      return (await response.json()) as EntitiesResponse;
+      throw new Error(
+        `Expected entity detail to return 200 or 404, received ${response.status}.`,
+      );
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
       if (attempt < 3) {
@@ -31,14 +34,11 @@ async function fetchEntities(baseUrl: string) {
     }
   }
 
-  throw lastError ?? new Error("Failed to fetch /api/entities.");
-}
-
-function getIndustrialCount(entities: EntitiesResponse) {
-  return entities.filter((entity) => entity.layerId === "industrial-sites").length;
+  throw lastError ?? new Error("Failed to fetch the cache-refresh entity detail.");
 }
 
 async function cleanupTempRow() {
+  const sqlClient = getSql();
   if (!sqlClient) {
     throw new Error("DATABASE_URL is required for cache-refresh validation.");
   }
@@ -50,6 +50,7 @@ async function cleanupTempRow() {
 }
 
 async function insertTempRow() {
+  const sqlClient = getSql();
   if (!sqlClient) {
     throw new Error("DATABASE_URL is required for cache-refresh validation.");
   }
@@ -139,29 +140,16 @@ async function insertTempRow() {
 
 async function waitForEntityState(
   baseUrl: string,
-  expectation: {
-    expectTempEntity: boolean;
-    minimumIndustrialCount?: number;
-  },
+  expectTempEntity: boolean,
   label: string,
 ) {
   const deadline = Date.now() + 120_000;
-  let lastCount = -1;
   let lastPresence = false;
 
   while (Date.now() < deadline) {
-    const entities = await fetchEntities(baseUrl);
-    lastCount = getIndustrialCount(entities);
-    lastPresence = entities.some((entity) => entity.id === TEMP_INDUSTRIAL_SLUG);
-
-    const meetsCountExpectation =
-      typeof expectation.minimumIndustrialCount === "number"
-        ? lastCount >= expectation.minimumIndustrialCount
-        : true;
-
-    if (meetsCountExpectation && lastPresence === expectation.expectTempEntity) {
+    lastPresence = await fetchTempEntityPresence(baseUrl);
+    if (lastPresence === expectTempEntity) {
       return {
-        industrialCount: lastCount,
         tempEntityPresent: lastPresence,
       };
     }
@@ -171,12 +159,8 @@ async function waitForEntityState(
 
   throw new Error(
     `${label} did not reach the expected cache state. ` +
-      `Expected tempEntityPresent=${expectation.expectTempEntity}` +
-      (typeof expectation.minimumIndustrialCount === "number"
-        ? ` with industrialCount >= ${expectation.minimumIndustrialCount}`
-        : "") +
-      ", " +
-      `last observed industrial count ${lastCount} and tempEntityPresent=${lastPresence}.`,
+      `Expected tempEntityPresent=${expectTempEntity}, ` +
+      `last observed tempEntityPresent=${lastPresence}.`,
   );
 }
 
@@ -186,30 +170,21 @@ async function main() {
   await cleanupTempRow();
 
   try {
-    const baselineEntities = await fetchEntities(baseUrl);
-    const baselineIndustrialCount = getIndustrialCount(baselineEntities);
-
-    if (baselineEntities.some((entity) => entity.id === TEMP_INDUSTRIAL_SLUG)) {
+    if (await fetchTempEntityPresence(baseUrl)) {
       throw new Error("Expected cache-refresh temp industrial row to be absent before validation starts.");
     }
 
     await insertTempRow();
     const afterInsert = await waitForEntityState(
       baseUrl,
-      {
-        minimumIndustrialCount: baselineIndustrialCount + 1,
-        expectTempEntity: true,
-      },
+      true,
       "Post-insert cache refresh",
     );
 
     await cleanupTempRow();
     const afterDelete = await waitForEntityState(
       baseUrl,
-      {
-        minimumIndustrialCount: baselineIndustrialCount,
-        expectTempEntity: false,
-      },
+      false,
       "Post-delete cache refresh",
     );
 
@@ -218,7 +193,6 @@ async function main() {
       JSON.stringify(
         {
           baseUrl,
-          baselineIndustrialCount,
           afterInsert,
           afterDelete,
         },
@@ -228,7 +202,7 @@ async function main() {
     );
   } finally {
     await cleanupTempRow();
-    await sqlClient?.end({ timeout: 5 });
+    await closeDbConnection();
   }
 }
 

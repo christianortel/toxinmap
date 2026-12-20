@@ -155,7 +155,9 @@ def build_case_context_rows(frame: pd.DataFrame) -> list[dict]:
         state_code = str(record.get(state_column) or "").strip()
         registry_id = normalize_registry_id(record.get("registry_id"))
         case_studies = infer_case_studies(state_code)
-        concern_type = str(record.get(program_column) or "").strip() or "Federal enforcement context"
+        concern_type = str(record.get(program_column) or "").strip()
+        if not concern_type or concern_type.isdigit():
+            concern_type = "Federal enforcement context"
         title = record.get(case_name_column) or f"ICIS FE&C case {case_number}"
         slug = f"echo-case-{slugify(case_number)}"
         if slug in seen_slugs:
@@ -180,7 +182,7 @@ def build_case_context_rows(frame: pd.DataFrame) -> list[dict]:
                 "category": "Pressure point",
                 "subcategory": "Federal compliance and enforcement",
                 "layer_group": "legal",
-                "evidence_type": "editorial_case_study",
+                "evidence_type": "proxy",
                 "confidence_level": "moderate",
                 "geographic_level": "facility",
                 "summary": "Federal compliance or enforcement history surfaced through the EPA ECHO ICIS FE&C dataset.",
@@ -221,13 +223,19 @@ def main() -> None:
     facility_column = first_existing_column(frame, ["fac_name", "facility_name", "primary_name"]) or "registry_id"
     state_column = first_existing_column(frame, ["fac_state", "state_code", "state"]) or "registry_id"
     city_column = first_existing_column(frame, ["fac_city", "city_name", "city"]) or state_column
-    program_column = first_existing_column(frame, ["program_desc", "program_code", "program"]) or "registry_id"
+    program_column = first_existing_column(frame, ["program_desc", "program_code", "program"])
+    if not program_column:
+        frame["derived_program_desc"] = "Federal enforcement context"
+        program_column = "derived_program_desc"
     case_number_column = first_existing_column(
         frame,
         ["case_number", "case_id", "enforcement_case_id", "case_number_text"],
     ) or "registry_id"
     case_name_column = first_existing_column(frame, ["case_name", "case_title", "enforcement_case_name"]) or case_number_column
-    status_column = first_existing_column(frame, ["case_status", "status", "status_desc"]) or program_column
+    status_column = first_existing_column(frame, ["case_status", "status", "status_desc"])
+    if not status_column:
+        frame["derived_case_status"] = None
+        status_column = "derived_case_status"
 
     if state_filter:
         frame[state_column] = frame[state_column].fillna("").astype(str).str.upper()

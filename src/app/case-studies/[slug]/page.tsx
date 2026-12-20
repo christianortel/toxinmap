@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowUpRight, MapPinned } from "lucide-react";
 import { EvidenceBadge } from "@/components/evidence-badge";
 import { SectionIntro } from "@/components/section-intro";
 import { SourceBadge } from "@/components/source-badge";
-import { UncertaintyBadge } from "@/components/uncertainty-badge";
+import { ConfidenceBadge } from "@/components/uncertainty-badge";
 import {
   getCaseStudies,
   getCaseStudyBySlug,
-  getEntities,
+  getEntityById,
   getSourcesByIds,
 } from "@/lib/data/repository";
 
@@ -47,14 +48,34 @@ export default async function CaseStudyDetailPage({ params }: CaseStudyPageProps
 
   const [sources, relatedEntities] = await Promise.all([
     getSourcesByIds(study.sourceIds),
-    getEntities({ relatedCaseStudyId: study.slug }),
+    Promise.all(study.relatedEntityIds.map((entityId) => getEntityById(entityId))).then(
+      (entities) => entities.filter((entity) => entity !== null),
+    ),
   ]);
 
   return (
     <article className="page-shell py-10 md:py-14">
-      <div className="surface-panel editorial-gradient px-6 py-8 md:px-10 md:py-12">
-        <p className="eyebrow mb-5">{study.hero.eyebrow}</p>
-        <h1 className="display-title max-w-4xl text-white">{study.title}</h1>
+      <div className="surface-panel editorial-gradient overflow-hidden">
+        <div className="relative aspect-[16/7] min-h-[320px] overflow-hidden border-b border-white/8">
+          <Image
+            src={study.hero.imageUrl}
+            alt={study.hero.imageAlt}
+            fill
+            priority
+            sizes="(max-width: 1440px) 100vw, 1400px"
+            className="object-cover"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,8,10,0.82),rgba(5,8,10,0.26)_65%,rgba(5,8,10,0.38)),linear-gradient(180deg,transparent_45%,rgba(5,8,10,0.96))]" />
+          <p className="absolute right-5 top-5 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] text-white/75 backdrop-blur-xl">
+            Illustrative editorial image • AI-generated • not documentary evidence
+          </p>
+          <div className="absolute inset-x-0 bottom-0 p-6 md:p-10">
+            <p className="eyebrow mb-5">{study.hero.eyebrow}</p>
+            <h1 className="display-title max-w-4xl text-white">{study.title}</h1>
+          </div>
+        </div>
+
+        <div className="px-6 py-8 md:px-10 md:py-10">
         <p className="mt-6 max-w-3xl text-lg leading-8 text-[var(--foreground-muted)]">
           {study.subtitle}
         </p>
@@ -67,7 +88,7 @@ export default async function CaseStudyDetailPage({ params }: CaseStudyPageProps
           {study.evidenceMix.map((item) => (
             <EvidenceBadge key={item} evidence={item} />
           ))}
-          <UncertaintyBadge level={study.confidenceLevel} />
+          <ConfidenceBadge level={study.confidenceLevel} />
         </div>
 
         <div className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -76,18 +97,19 @@ export default async function CaseStudyDetailPage({ params }: CaseStudyPageProps
             <p className="body-md">{study.whyItMatters}</p>
           </div>
           <div className="surface-panel-soft p-5">
-            <p className="eyebrow mb-3">Hero treatment</p>
-            <p className="body-sm">{study.hero.imageHint}</p>
-            <p className="mt-3 text-xs uppercase tracking-[0.18em] text-[var(--foreground-soft)]">
-              Editorial visual placeholder
+            <p className="eyebrow mb-3">How to read this file</p>
+            <p className="body-sm">
+              Follow the evidence labels, source links, dates, and uncertainty notes before drawing conclusions from geographic overlap.
             </p>
           </div>
+        </div>
         </div>
       </div>
 
       <section className="grid gap-8 py-10 lg:grid-cols-[minmax(0,1.2fr)_360px]">
         <div className="space-y-6">
           <SectionIntro
+            headingLevel={2}
             eyebrow="Case frame"
             title={study.summary}
             body="Each case file separates source-aware context, editorial synthesis, and uncertainty notes so the reader can follow sequence without collapsing different evidence classes."

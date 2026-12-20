@@ -37,7 +37,11 @@ __pycache__/
 /scripts/etl/loaders/*.json
 
 # misc
+output/playwright/
+.playwright-cli/
 .DS_Store
 Thumbs.db
 coverage
+!src/app/coverage/
+!src/app/coverage/page.tsx
 *.tsbuildinfo

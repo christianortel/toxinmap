@@ -7,7 +7,7 @@ export default function CaseStudiesPage() {
       <SectionIntro
         eyebrow="Case studies"
         title="Geographies where multiple public warning systems begin to converge."
-        body="Each case study is structured as a careful editorial synthesis across place, sequence, sources, and evidence type. The goal is not to automate conclusions, but to make chronology, caveats, and overlap readable."
+        body="Six source-linked field files connect mapped facilities, sampling records, regulatory history, and research context. Each one is explicit about what is measured, what is inferred, and what remains unknown."
       />
       <div className="mb-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div className="surface-panel-soft p-5">
@@ -23,8 +23,8 @@ export default function CaseStudiesPage() {
           <p className="body-sm">Wildlife, reproductive context, and legal pressure stay visibly distinct from direct measurement.</p>
         </div>
         <div className="surface-panel-soft p-5">
-          <p className="eyebrow mb-3">Future-ready</p>
-          <p className="body-sm">Real reporting, documents, and source files can replace the mock narratives without changing the interface structure.</p>
+          <p className="eyebrow mb-3">Map connected</p>
+          <p className="body-sm">Every file carries a location, source registry links, evidence classes, and related atlas records for deeper inspection.</p>
         </div>
       </div>
       <CaseStudiesGrid />

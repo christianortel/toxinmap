@@ -6,14 +6,14 @@ export function SiteFooter() {
     <footer className="relative z-10 border-t border-white/8 py-12">
       <div className="page-shell flex flex-col gap-10 md:flex-row md:items-end md:justify-between">
         <div className="max-w-xl">
-          <p className="eyebrow mb-4">DOWNSTREAM</p>
+          <p className="eyebrow mb-4">toxinmap.com</p>
           <p className="font-serif text-2xl tracking-[-0.05em] text-white">
-            The body downstream of industry.
+            Follow the evidence. Keep the uncertainty visible.
           </p>
           <p className="mt-4 body-sm max-w-lg">
-            A globe-first investigative concept build that separates direct measurement,
-            screening signals, literature, and editorial reporting so overlap can be explored
-            without overstating causation.
+            A globe-first environmental intelligence atlas that separates direct measurement,
+            reported releases, screening signals, literature, and editorial analysis so overlap
+            can be explored without overstating causation.
           </p>
         </div>
         <div className="grid gap-4 md:text-right">
@@ -27,6 +27,8 @@ export function SiteFooter() {
                 {item.label}
               </Link>
             ))}
+            <Link href="/privacy" className="transition hover:text-white">Privacy</Link>
+            <Link href="/terms" className="transition hover:text-white">Terms</Link>
           </div>
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--foreground-soft)]">
             Evidence classes remain explicit. Overlap does not equal causation.

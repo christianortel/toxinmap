@@ -3,8 +3,9 @@ import type { ExplorerEntityDetail, ExplorerEntitySourceStat } from "@/types/exp
 import type { SourceRegistryEntry } from "@/types/sources";
 
 const detailSourcePriority: Partial<Record<string, number>> = {
+  "usgs-pfas-tapwater": 94,
   "usgs-pfas": 90,
-  "atsdr-pfas": 86,
+  "atsdr-pfas-sites": 86,
   "epa-npdes": 84,
   "usgs-pharma": 78,
   "epa-sems": 74,

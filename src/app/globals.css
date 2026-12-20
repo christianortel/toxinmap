@@ -216,7 +216,10 @@ input[type="range"]::-moz-range-thumb {
 
   .command-frame {
     position: absolute;
-    inset: 14px;
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: max(14px, env(safe-area-inset-left));
     pointer-events: none;
     border: 1px solid rgba(84, 134, 158, 0.16);
     clip-path: polygon(
@@ -234,6 +237,42 @@ input[type="range"]::-moz-range-thumb {
       0 calc(100% - 26px)
     );
     opacity: 0.75;
+  }
+
+  .explorer-safe-padding {
+    padding-top: max(1rem, env(safe-area-inset-top));
+    padding-right: max(1rem, env(safe-area-inset-right));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    padding-left: max(1rem, env(safe-area-inset-left));
+  }
+
+  .explorer-safe-inset {
+    top: max(1rem, env(safe-area-inset-top));
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    left: max(1rem, env(safe-area-inset-left));
+  }
+
+  .explorer-safe-mobile-rail {
+    left: max(0.75rem, env(safe-area-inset-left));
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .explorer-safe-mobile-detail {
+    left: max(1rem, env(safe-area-inset-left));
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .explorer-safe-attribution {
+    right: max(0.75rem, env(safe-area-inset-right));
+  }
+
+  @media (max-width: 1023px) {
+    .explorer-safe-attribution {
+      bottom: max(7.25rem, calc(env(safe-area-inset-bottom) + 6.5rem));
+    }
   }
 
   .status-rail {

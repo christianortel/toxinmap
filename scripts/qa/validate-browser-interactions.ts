@@ -305,12 +305,19 @@ async function waitForDrawerEntity(page: Page, entityId: string) {
 async function runPlaywrightValidation(baseUrl: string) {
   let browser: Browser | null = null;
   try {
+    const beginStep = (step: string) => {
+      currentValidationStep = step;
+      console.log(`Playwright validation: ${step}`);
+    };
+
+    beginStep("launching browser");
     browser = await launchPlaywrightBrowser();
     const context: BrowserContext = browser.contexts()[0] ?? (await browser.newContext());
     const page = context.pages()[0] ?? (await context.newPage());
     await page.setViewportSize({ width: 1440, height: 960 });
     page.setDefaultTimeout(60_000);
 
+    beginStep("loading desktop atlas");
     await page.goto(
       `${baseUrl}/?e2e=1&groups=official,emerging,legal`,
       { waitUntil: "domcontentloaded", timeout: 90_000 },
@@ -318,6 +325,7 @@ async function runPlaywrightValidation(baseUrl: string) {
     await page.waitForSelector('[data-testid="explorer-shell"]', { timeout: 60_000 });
     await waitForShellState(page, { minRenderedSignalCount: 1 });
 
+    beginStep("focusing Cape Fear regional");
     await clickTestButton(page, "e2e-focus-cape-fear-regional");
     await waitForShellState(page, { cameraBand: "regional", minRenderedSignalCount: 1 });
     const visiblePfasEntityId = await getTestButtonEntityId(page, "e2e-select-fayetteville-pfas");
@@ -331,13 +339,196 @@ async function runPlaywrightValidation(baseUrl: string) {
       minRenderedSignalCount: 1,
     });
 
+    beginStep("selecting South Cary");
     await clickTestButton(page, "e2e-select-south-cary");
     await waitForShellState(page, { cameraBand: "local", selectedEntityId: "npdes-nc0065102-001" });
     await waitForDrawerEntity(page, "npdes-nc0065102-001");
 
+    beginStep("selecting Briarwood");
     await clickTestButton(page, "e2e-select-briarwood");
     await waitForShellState(page, { cameraBand: "local", selectedEntityId: "npdes-nc0062740-001" });
     await waitForDrawerEntity(page, "npdes-nc0062740-001");
+    beginStep("waiting for exact desktop share URL");
+    await page.waitForFunction(
+      () => {
+        const params = new URLSearchParams(window.location.search);
+        return (
+          params.has("cameraLng") &&
+          params.has("cameraLat") &&
+          params.has("cameraHeight") &&
+          params.get("entity") === "npdes-nc0062740-001"
+        );
+      },
+      undefined,
+      { timeout: 60_000 },
+    );
+    const exactShareUrl = page.url();
+
+    beginStep("restoring exact desktop share URL");
+    const restoredPage = await context.newPage();
+    await restoredPage.setViewportSize({ width: 1440, height: 960 });
+    await restoredPage.goto(exactShareUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: 90_000,
+    });
+    await waitForShellState(restoredPage, {
+      cameraBand: "local",
+      selectedEntityId: "npdes-nc0062740-001",
+      minRenderedSignalCount: 1,
+    });
+    await waitForDrawerEntity(restoredPage, "npdes-nc0062740-001");
+    await restoredPage.close();
+
+    beginStep("loading 320px atlas");
+    const mobilePage = await context.newPage();
+    await mobilePage.setViewportSize({ width: 320, height: 568 });
+    await mobilePage.goto(
+      `${baseUrl}/?e2e=1&groups=official,emerging,legal`,
+      { waitUntil: "domcontentloaded", timeout: 90_000 },
+    );
+    await mobilePage.waitForSelector('[data-testid="explorer-shell"]', {
+      timeout: 60_000,
+    });
+    await waitForShellState(mobilePage, { minRenderedSignalCount: 1 });
+
+    beginStep("opening mobile layers");
+    await mobilePage.getByRole("button", { name: "Layers", exact: true }).click();
+    await mobilePage.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="explorer-shell"]')
+          ?.getAttribute("data-mobile-surface") === "layers",
+    );
+    beginStep("adjusting mobile PFAS opacity");
+    const pfasOpacityControl = mobilePage.getByRole("slider", {
+      name: /PFAS.*opacity/i,
+    });
+    await pfasOpacityControl.focus();
+    await pfasOpacityControl.press("Home");
+    for (let step = 0; step < 5; step += 1) {
+      await pfasOpacityControl.press("ArrowRight");
+    }
+    await mobilePage.waitForFunction(
+      () =>
+        Number(
+          document
+            .querySelector('[data-testid="explorer-shell"]')
+            ?.getAttribute("data-layer-opacity-overrides") ?? "0",
+        ) > 0,
+    );
+    beginStep("opening mobile timeline");
+    await mobilePage.getByRole("button", { name: /Time lens/i }).click();
+    await mobilePage.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="explorer-shell"]')
+          ?.getAttribute("data-mobile-surface") === "timeline",
+    );
+    beginStep("setting mobile focus year");
+    const focusYearControl = mobilePage.getByRole("slider", {
+      name: "Focus year",
+    });
+    await focusYearControl.focus();
+    await focusYearControl.press("End");
+    for (let step = 0; step < 6; step += 1) {
+      await focusYearControl.press("ArrowLeft");
+    }
+    await mobilePage.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="explorer-shell"]')
+          ?.getAttribute("data-active-year") === "2020",
+    );
+    beginStep("enabling mobile year comparison");
+    await mobilePage
+      .getByRole("switch", { name: /Enable year comparison/i })
+      .click();
+    beginStep("waiting for mobile share URL");
+    await mobilePage.waitForFunction(
+      () =>
+        Boolean(
+          document
+            .querySelector('[data-testid="explorer-shell"]')
+            ?.getAttribute("data-comparison-year"),
+        ),
+    );
+    await mobilePage.waitForFunction(
+      () => {
+        const params = new URLSearchParams(window.location.search);
+        return params.get("year") === "2020" &&
+          params.has("compareYear") &&
+          params.get("opacity")?.includes("pfas-sites:0.35");
+      },
+      undefined,
+      { timeout: 60_000 },
+    );
+
+    const mobileLayout = await mobilePage.evaluate(() => {
+      const panel = document.querySelector("#toxinmap-mobile-timeline");
+      const panelRect = panel?.getBoundingClientRect() ?? null;
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      return {
+        viewportWidth,
+        viewportHeight,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        panelRect: panelRect
+          ? {
+              left: panelRect.left,
+              right: panelRect.right,
+              top: panelRect.top,
+              bottom: panelRect.bottom,
+            }
+          : null,
+        activeElementLabel:
+          document.activeElement?.getAttribute("aria-label") ??
+          document.activeElement?.textContent?.trim() ??
+          null,
+      };
+    });
+    if (
+      mobileLayout.documentWidth > mobileLayout.viewportWidth ||
+      mobileLayout.bodyWidth > mobileLayout.viewportWidth
+    ) {
+      throw new Error(
+        `320px layout overflowed horizontally: ${JSON.stringify(mobileLayout)}.`,
+      );
+    }
+    if (
+      !mobileLayout.panelRect ||
+      mobileLayout.panelRect.left < 0 ||
+      mobileLayout.panelRect.right > mobileLayout.viewportWidth ||
+      mobileLayout.panelRect.top < 0 ||
+      mobileLayout.panelRect.bottom > mobileLayout.viewportHeight
+    ) {
+      throw new Error(
+        `Timeline panel escaped the 320px viewport: ${JSON.stringify(mobileLayout)}.`,
+      );
+    }
+
+    beginStep("restoring mobile share URL");
+    const mobileShareUrl = mobilePage.url();
+    const restoredMobilePage = await context.newPage();
+    await restoredMobilePage.setViewportSize({ width: 320, height: 568 });
+    await restoredMobilePage.goto(mobileShareUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: 90_000,
+    });
+    await restoredMobilePage.waitForFunction(
+      () => {
+        const shell = document.querySelector('[data-testid="explorer-shell"]');
+        return (
+          shell?.getAttribute("data-active-year") === "2020" &&
+          Boolean(shell?.getAttribute("data-comparison-year")) &&
+          Number(shell?.getAttribute("data-layer-opacity-overrides") ?? "0") > 0
+        );
+      },
+      undefined,
+      { timeout: 60_000 },
+    );
+    await restoredMobilePage.close();
+    await mobilePage.close();
 
     const shellState = await page.locator('[data-testid="explorer-shell"]').evaluate((element) => ({
       cameraBand: element.getAttribute("data-camera-band"),
@@ -352,12 +543,16 @@ async function runPlaywrightValidation(baseUrl: string) {
     return {
       shellState,
       drawerState,
+      exactShareUrl,
+      mobileLayout,
       verifiedSequence: [
         "Cape Fear regional band rendered",
         "regional PFAS click opened a real visible PFAS drawer",
         "Cape Fear drilldown bridge reached local band",
         "South Cary click preserved wastewater drawer",
         "Briarwood click preserved wastewater drawer",
+        "exact camera and selected record restored from a stable URL",
+        "320px layers, opacity, timeline, comparison, and URL restoration passed",
       ],
     };
   } finally {
@@ -746,7 +941,9 @@ async function main() {
 
 main().catch((error) => {
   console.error("FAIL browser interaction validation");
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(
+    `${error instanceof Error ? error.message : String(error)} (during ${currentValidationStep})`,
+  );
   process.exitCode = 1;
 });
 

@@ -1,62 +1,15 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { ParsedMapEntitiesQuery } from "@/lib/data/query-params";
-import type {
-  ExplorerLayerGroup,
-  ExplorerLayerId,
-  ExplorerVisibleEntity,
-} from "@/types/explorer";
+import type { ExplorerVisibleEntity } from "@/types/explorer";
+export {
+  defaultHomeMapEntitiesLayerIds,
+  defaultMapEntitiesGroups,
+  getDefaultHomeMapEntitiesSearchParams,
+  getMapEntitiesCacheKey,
+} from "@/lib/data/map-entities-cache-key";
 
 const persistentMapEntitiesCacheNamespace = "schema-v32";
-
-export const defaultMapEntitiesGroups: ExplorerLayerGroup[] = [
-  "official",
-  "emerging",
-  "legal",
-];
-
-export const defaultHomeMapEntitiesLayerIds: ExplorerLayerId[] = [
-  "industrial-sites",
-  "air-toxics-regions",
-  "power-plants",
-  "hazardous-sites",
-  "pfas-sites",
-  "wastewater-sites",
-  "sentinel-species",
-  "reproductive-regions",
-  "legal-markers",
-];
-
-export function getDefaultHomeMapEntitiesSearchParams() {
-  return new URLSearchParams({
-    year: "2025",
-    cameraBand: "regional",
-    centerLat: "37.9",
-    centerLng: "-96.2",
-    groups: defaultMapEntitiesGroups.join(","),
-    layers: defaultHomeMapEntitiesLayerIds.join(","),
-  });
-}
-
-export function getMapEntitiesCacheKey(
-  query: ParsedMapEntitiesQuery,
-  defaults: {
-    groups: ExplorerLayerGroup[];
-    layers: ExplorerLayerId[];
-  },
-) {
-  return JSON.stringify({
-    year: query.year ?? null,
-    groups: query.groups ?? defaults.groups,
-    layers: query.layers ?? defaults.layers,
-    chips: query.chips ?? [],
-    cameraBand: query.cameraBand,
-    centerLat: query.centerLat ?? null,
-    centerLng: query.centerLng ?? null,
-    selectedEntityId: query.selectedEntityId ?? null,
-  });
-}
 
 async function getMapEntitiesCacheDir() {
   const cacheDir = path.join(

@@ -82,8 +82,8 @@ async function main() {
     throw new Error("Expected 320km camera height to classify as local.");
   }
 
-  if (classifyCameraHeight(HOME_VIEW.height) !== "regional") {
-    throw new Error("Expected the home camera height to classify as regional.");
+  if (classifyCameraHeight(HOME_VIEW.height) !== "national") {
+    throw new Error("Expected the home camera height to classify as national.");
   }
 
   if (classifyCameraHeight(farHeight) !== "national") {

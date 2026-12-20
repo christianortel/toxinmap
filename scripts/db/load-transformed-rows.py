@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Callable
@@ -58,7 +59,7 @@ def read_rows(path: Path) -> list[dict]:
     else:
         frame = pd.read_csv(path, low_memory=False)
 
-    frame = frame.where(pd.notna(frame), None)
+    frame = frame.astype(object).where(pd.notna(frame), None)
     return frame.to_dict("records")
 
 
@@ -245,10 +246,23 @@ def power_generation_class_label(naics_code: str) -> str:
     return "Generation facility"
 
 
+def has_valid_coordinates(row: dict) -> bool:
+    try:
+        latitude = float(row.get("latitude"))
+        longitude = float(row.get("longitude"))
+    except (TypeError, ValueError):
+        return False
+
+    return (
+        math.isfinite(latitude)
+        and math.isfinite(longitude)
+        and -90 <= latitude <= 90
+        and -180 <= longitude <= 180
+    )
+
+
 def is_power_plant_row(row: dict) -> bool:
-    latitude = row.get("latitude")
-    longitude = row.get("longitude")
-    if latitude is None or longitude is None:
+    if not has_valid_coordinates(row):
         return False
     naics_code = str(row.get("naics_code") or "").strip()
     facility_name = str(row.get("facility_name") or "").strip()
@@ -258,9 +272,7 @@ def is_power_plant_row(row: dict) -> bool:
 
 
 def is_hazardous_site_row(row: dict) -> bool:
-    latitude = row.get("latitude")
-    longitude = row.get("longitude")
-    if latitude is None or longitude is None:
+    if not has_valid_coordinates(row):
         return False
     metadata = row["metadata"]
     programs = metadata_list(metadata, "programAcronyms")

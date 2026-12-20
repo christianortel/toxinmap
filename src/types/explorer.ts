@@ -22,6 +22,8 @@ export type ExplorerLayerId =
   | "legal-markers"
   | "cluster";
 
+export type ExplorerLayerOpacityMap = Partial<Record<ExplorerLayerId, number>>;
+
 export type ExplorerFilterChip =
   | "downstream"
   | "drinking-water"
@@ -63,6 +65,8 @@ export type ExplorerTimelineRange = {
 };
 
 export type ExplorerCameraBand = "national" | "regional" | "local";
+
+export type ExplorerMobileSurface = "none" | "search" | "layers" | "timeline" | "detail";
 
 export type ExplorerEntitySourceStat = {
   label: string;

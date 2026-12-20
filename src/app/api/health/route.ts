@@ -1,28 +1,47 @@
 import { NextResponse } from "next/server";
-import { getLayerSummaries, getRepositoryHealth } from "@/lib/data/repository";
+import { getRepositoryHealth } from "@/lib/data/repository";
 
 export async function GET() {
-  const [repositoryHealth, layerSummaries] = await Promise.all([
-    getRepositoryHealth(),
-    getLayerSummaries(),
-  ]);
-
-  const totalEntityCount = layerSummaries.reduce(
-    (sum, layerSummary) => sum + layerSummary.entityCount,
-    0,
-  );
+  const repositoryHealth = await getRepositoryHealth();
+  const counts = repositoryHealth.databaseCoreCounts;
+  const layerCounts = [
+    { id: "industrial-sites", entityCount: counts.industrialSites },
+    { id: "power-plants", entityCount: counts.powerPlants },
+    { id: "hazardous-sites", entityCount: counts.hazardousSites },
+    { id: "pfas-sites", entityCount: counts.pfasSites },
+    { id: "wastewater-sites", entityCount: counts.wastewaterSites },
+    { id: "legal-markers", entityCount: counts.legalMarkers },
+    {
+      id: "air-toxics-regions",
+      entityCount: repositoryHealth.derivedLayerStatus.airToxicsRegions.databaseRows,
+    },
+    {
+      id: "reproductive-regions",
+      entityCount: repositoryHealth.derivedLayerStatus.reproductiveRegions.databaseRows,
+    },
+    {
+      id: "sentinel-species",
+      entityCount: repositoryHealth.derivedLayerStatus.sentinelSpecies.etlRows,
+    },
+  ];
+  const totalEntityCount = layerCounts.reduce((sum, layer) => sum + layer.entityCount, 0);
+  const ready =
+    repositoryHealth.databaseConfigured &&
+    repositoryHealth.sourceRegistrySeeded &&
+    counts.industrialSites > 0 &&
+    counts.pfasSites > 0 &&
+    counts.wastewaterSites > 0;
 
   return NextResponse.json({
-    ok: true,
+    ok: ready,
+    status: ready ? "ready" : "degraded",
     checkedAt: new Date().toISOString(),
+    totalEntities: totalEntityCount,
     repository: repositoryHealth,
     layers: {
-      totalLayers: layerSummaries.length,
+      totalLayers: layerCounts.length,
       totalEntities: totalEntityCount,
-      counts: layerSummaries.map((layerSummary) => ({
-        id: layerSummary.id,
-        entityCount: layerSummary.entityCount,
-      })),
+      counts: layerCounts,
     },
-  });
+  }, { status: ready || process.env.NODE_ENV !== "production" ? 200 : 503 });
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Crosshair, LoaderCircle, MapPin, Search, X } from "lucide-react";
+import { Crosshair, LoaderCircle, MapPin, RefreshCcw, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { chemicalQuickSearches } from "@/lib/data/chemistry";
 import { resolveExplorerEntityFocusState } from "@/lib/map/entity-activation";
@@ -22,6 +22,8 @@ type LocationFeedback = {
 type SearchControlShellProps = {
   results: ExplorerSearchResult[];
   isSearchLoading: boolean;
+  searchErrorMessage: string | null;
+  onRetrySearch: () => void;
   nearbySummary: ExplorerNearbyResponse | null;
   locationFeedback: LocationFeedback | null;
   nearbyErrorMessage: string | null;
@@ -41,6 +43,8 @@ type SearchControlShellProps = {
 export function SearchControlShell({
   results,
   isSearchLoading,
+  searchErrorMessage,
+  onRetrySearch,
   nearbySummary,
   locationFeedback,
   nearbyErrorMessage,
@@ -58,6 +62,7 @@ export function SearchControlShell({
 }: SearchControlShellProps) {
   const router = useRouter();
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [activeResultIndex, setActiveResultIndex] = useState(0);
   const searchQuery = useExplorerStore((state) => state.searchQuery);
   const isSearchOpen = useExplorerStore((state) => state.isSearchOpen);
   const selectedEntityId = useExplorerStore((state) => state.selectedEntityId);
@@ -127,6 +132,7 @@ export function SearchControlShell({
   const resolvedStatus =
     locationError ??
     nearbyErrorMessage ??
+    searchErrorMessage ??
     (isResolvingLocation
       ? "Searching official U.S. location records..."
       : isLocating
@@ -136,7 +142,7 @@ export function SearchControlShell({
           : locationFeedback?.message ?? null);
 
   const statusTone: LocationFeedback["tone"] =
-    locationError || nearbyErrorMessage
+    locationError || nearbyErrorMessage || searchErrorMessage
       ? "error"
       : isResolvingLocation || isLocating || isNearbyLoading
         ? "neutral"
@@ -169,9 +175,14 @@ export function SearchControlShell({
   ];
 
   return (
-    <div className="hud-panel-slim relative z-40 max-w-[440px] border-[rgba(106,138,158,0.14)] bg-[rgba(10,14,20,0.48)] p-2.5 shadow-[0_22px_54px_rgba(0,0,0,0.2)]">
+    <div className="hud-panel-slim relative z-40 w-full max-w-[440px] border-[rgba(106,138,158,0.14)] bg-[rgba(10,14,20,0.48)] p-2.5 shadow-[0_22px_54px_rgba(0,0,0,0.2)]">
       <div className="mb-2.5 flex items-center justify-between gap-3 px-1">
-        <p className="text-sm text-white">{scopeLabel}</p>
+        <div>
+          <p className="text-sm text-white">{scopeLabel}</p>
+          <p className="mt-0.5 text-[10px] tracking-[0.04em] text-[var(--foreground-soft)]">
+            See what is nearby. Follow the evidence.
+          </p>
+        </div>
         <p className="status-rail">
           {cameraBandLabel} / {renderedSignalCount.toLocaleString()} onscreen
         </p>
@@ -196,16 +207,51 @@ export function SearchControlShell({
           <Search className="ml-1 h-4 w-4 text-[var(--foreground-soft)]" />
           <input
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => {
+              setActiveResultIndex(0);
+              setSearchQuery(event.target.value.slice(0, 120));
+            }}
             onFocus={() => setSearchOpen(true)}
+            onKeyDown={(event) => {
+              if (!isSearchOpen || results.length === 0) {
+                return;
+              }
+
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setActiveResultIndex((index) => (index + 1) % results.length);
+                return;
+              }
+
+              if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setActiveResultIndex((index) => (index - 1 + results.length) % results.length);
+                return;
+              }
+
+              if (event.key === "Enter") {
+                event.preventDefault();
+                handleSelect(results[Math.min(activeResultIndex, results.length - 1)]);
+              }
+            }}
             placeholder="ZIP, city, address, or facility"
             aria-label="Search toxinmap.com"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={isSearchOpen && Boolean(searchQuery.trim())}
+            aria-controls="toxinmap-search-results"
+            aria-activedescendant={
+              isSearchOpen && results.length > 0
+                ? `toxinmap-search-option-${Math.min(activeResultIndex, results.length - 1)}`
+                : undefined
+            }
             className="w-full bg-transparent text-sm text-white placeholder:text-[var(--foreground-soft)]"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => {
+                setActiveResultIndex(0);
                 setSearchQuery("");
                 setSearchOpen(false);
               }}
@@ -217,6 +263,7 @@ export function SearchControlShell({
           ) : null}
           <button
             type="submit"
+            aria-label="Search mapped records"
             disabled={!searchQuery.trim() || isResolvingLocation}
             className="inline-flex h-9 min-w-9 items-center justify-center rounded-full border border-[rgba(87,132,154,0.18)] bg-[rgba(87,132,154,0.1)] px-3 text-sm text-white transition hover:bg-[rgba(87,132,154,0.16)] disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -239,7 +286,7 @@ export function SearchControlShell({
               }
             }}
             disabled={isLocating}
-            className="inline-flex items-center gap-2 rounded-full border border-white/8 bg-[rgba(255,255,255,0.04)] px-3.5 py-1.5 text-sm text-[var(--foreground-muted)] transition hover:bg-white/8 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/8 bg-[rgba(255,255,255,0.04)] px-3.5 py-1.5 text-sm text-[var(--foreground-muted)] transition hover:bg-white/8 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isLocating ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -251,13 +298,17 @@ export function SearchControlShell({
           <button
             type="submit"
             disabled={!searchQuery.trim() || isResolvingLocation}
-            className="inline-flex items-center gap-2 rounded-full border border-[rgba(87,132,154,0.22)] bg-[rgba(87,132,154,0.12)] px-3.5 py-1.5 text-sm text-white transition hover:bg-[rgba(87,132,154,0.2)] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[rgba(87,132,154,0.22)] bg-[rgba(87,132,154,0.12)] px-3.5 py-1.5 text-sm text-white transition hover:bg-[rgba(87,132,154,0.2)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <MapPin className="h-4 w-4" />
             Search
           </button>
           {resolvedStatus ? (
-            <span className={`w-full text-[10px] uppercase tracking-[0.16em] ${statusClasses} sm:ml-auto sm:w-auto`}>
+            <span
+              role={statusTone === "error" ? "alert" : "status"}
+              aria-live="polite"
+              className={`w-full text-[10px] uppercase tracking-[0.16em] ${statusClasses} sm:ml-auto sm:w-auto`}
+            >
               {resolvedStatus}
             </span>
           ) : null}
@@ -318,6 +369,7 @@ export function SearchControlShell({
               key={entry.query}
               type="button"
               onClick={() => {
+                setActiveResultIndex(0);
                 setSearchQuery(entry.query);
                 setSearchOpen(true);
               }}
@@ -330,8 +382,45 @@ export function SearchControlShell({
       </form>
 
       {isSearchOpen && searchQuery.trim() ? (
-        <div className="absolute inset-x-4 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-[22px] border border-white/10 bg-[rgba(10,12,15,0.96)] shadow-[0_30px_80px_rgba(0,0,0,0.45)]">
+        <div
+          id="toxinmap-search-results"
+          role="listbox"
+          aria-label="Mapped record search results"
+          className="absolute inset-x-4 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-[22px] border border-white/10 bg-[rgba(10,12,15,0.96)] shadow-[0_30px_80px_rgba(0,0,0,0.45)]"
+        >
+          <p className="sr-only" role="status" aria-live="polite">
+            {isSearchLoading
+              ? "Searching mapped records."
+              : `${results.length} mapped ${results.length === 1 ? "result" : "results"} available.`}
+          </p>
           <div className="max-h-[320px] overflow-y-auto p-2">
+            {searchErrorMessage ? (
+              <div
+                role="alert"
+                className="mb-2 flex items-start justify-between gap-3 rounded-[18px] border border-[rgba(199,148,88,0.28)] bg-[rgba(199,148,88,0.09)] px-4 py-3"
+              >
+                <div>
+                  <p className="text-sm text-white">
+                    {results.length
+                      ? "Search update failed"
+                      : "Mapped-record search unavailable"}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[var(--foreground-soft)]">
+                    {results.length
+                      ? "Showing the last loaded matches. Retry before relying on this result set."
+                      : "Retry the mapped-record lookup or continue with a U.S. place search."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRetrySearch}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/6 px-3 text-xs text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  <RefreshCcw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              </div>
+            ) : null}
             {isSearchLoading ? (
               <div className="px-4 py-5">
                 <p className="text-sm text-white">Searching mapped signals...</p>
@@ -345,15 +434,19 @@ export function SearchControlShell({
                 {results.map((result, index) => (
                   <button
                     key={result.id}
+                    id={`toxinmap-search-option-${index}`}
                     type="button"
+                    role="option"
+                    aria-selected={index === activeResultIndex}
                     data-testid="search-result"
                     data-result-id={result.id}
                     data-layer-id={result.layerId ?? ""}
                     data-evidence-type={result.evidenceType ?? ""}
                     data-source-hint={result.sourceHint ?? ""}
                     onClick={() => handleSelect(result)}
+                    onMouseEnter={() => setActiveResultIndex(index)}
                     className={`flex w-full items-start justify-between gap-4 rounded-[20px] border px-4 py-3.5 text-left transition ${
-                      index === 0
+                      index === activeResultIndex
                         ? "border-[rgba(135,160,176,0.16)] bg-[rgba(135,160,176,0.08)] hover:bg-[rgba(135,160,176,0.12)]"
                         : "border-transparent hover:border-white/8 hover:bg-white/6"
                     }`}
@@ -404,6 +497,20 @@ export function SearchControlShell({
                   <MapPin className="h-4 w-4 text-[var(--foreground-soft)]" />
                 </button>
               </>
+            ) : searchErrorMessage ? (
+              <div className="px-2 pb-2">
+                <button
+                  type="button"
+                  onClick={() => void handleLocationSearch()}
+                  className="flex w-full items-center justify-between rounded-[20px] border border-white/8 bg-white/4 px-4 py-3 text-left transition hover:bg-white/7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  <div>
+                    <p className="text-sm text-white">Search this U.S. location instead</p>
+                    <p className="mt-2 body-sm">{searchQuery}</p>
+                  </div>
+                  <MapPin className="h-4 w-4 text-[var(--foreground-soft)]" />
+                </button>
+              </div>
             ) : (
               <>
                 <div className="px-4 py-5">

@@ -10,6 +10,7 @@ type ExplorerEntity = {
 type LayerSummary = {
   id: string;
   entityCount: number;
+  countBasis: "indexed" | "view-derived";
 };
 
 type HealthResponse = {
@@ -155,9 +156,9 @@ async function main() {
     );
   }
 
-  if (preferredDerivedLayerSource.sentinelSpecies !== "etl-file") {
+  if (preferredDerivedLayerSource.sentinelSpecies !== "database") {
     throw new Error(
-      `Expected sentinel-species preferred source to remain "etl-file", received "${preferredDerivedLayerSource.sentinelSpecies}".`,
+      `Expected sentinel-species preferred source to be view-derived from the database, received "${preferredDerivedLayerSource.sentinelSpecies}".`,
     );
   }
 
@@ -189,11 +190,17 @@ async function main() {
     );
   }
 
-  const airToxicsRegionCount = groupedCounts["air-toxics-regions"] ?? 0;
-  if (airToxicsRegionCount < 12) {
-    throw new Error(
-      `Expected at least 12 air-toxics regions after modeled burden synthesis, found ${airToxicsRegionCount}.`,
-    );
+  for (const derivedLayerId of [
+    "air-toxics-regions",
+    "reproductive-regions",
+    "sentinel-species",
+  ]) {
+    const summary = layerSummaries.find((layer) => layer.id === derivedLayerId);
+    if (!summary || summary.countBasis !== "view-derived" || summary.entityCount !== 0) {
+      throw new Error(
+        `Expected ${derivedLayerId} to expose a zero fixed corpus count with countBasis="view-derived".`,
+      );
+    }
   }
 
   const powerPlantCount = groupedCounts["power-plants"] ?? 0;
@@ -207,20 +214,6 @@ async function main() {
   if (hazardousSiteCount < 1000) {
     throw new Error(
       `Expected at least 1000 ETL-backed hazardous-sites after cleanup-footprint synthesis, found ${hazardousSiteCount}.`,
-    );
-  }
-
-  const reproductiveRegionCount = groupedCounts["reproductive-regions"] ?? 0;
-  if (reproductiveRegionCount < 4) {
-    throw new Error(
-      `Expected at least 4 reproductive research-context regions after regional synthesis, found ${reproductiveRegionCount}.`,
-    );
-  }
-
-  const sentinelSpeciesCount = groupedCounts["sentinel-species"] ?? 0;
-  if (sentinelSpeciesCount < 2) {
-    throw new Error(
-      `Expected at least 2 wildlife sentinel regions after ecological-warning synthesis, found ${sentinelSpeciesCount}.`,
     );
   }
 
@@ -380,20 +373,20 @@ async function main() {
     );
   }
 
-  if (!airToxicsDetail.sourceStats?.some((entry) => entry.label === "TRI air facilities")) {
-    throw new Error('Expected air-toxics detail to expose a "TRI air facilities" source stat.');
+  if (!airToxicsDetail.sourceStats?.some((entry) => entry.label === "Air-linked records")) {
+    throw new Error('Expected air-toxics detail to expose an "Air-linked records" source stat.');
   }
 
   if (!airToxicsDetail.sourceStats?.some((entry) => entry.label === "Reported air releases")) {
     throw new Error('Expected air-toxics detail to expose a "Reported air releases" source stat.');
   }
 
-  if (!airToxicsDetail.officialSignals.some((entry) => entry.includes("TRI air-linked facilities"))) {
-    throw new Error("Expected air-toxics detail to include TRI air facility contribution context.");
+  if (!airToxicsDetail.officialSignals.some((entry) => entry.includes("air-linked mapped records"))) {
+    throw new Error("Expected air-toxics detail to include mapped air-signal contribution context.");
   }
 
-  if (!airToxicsDetail.uncertaintyNote.includes("modeled burden region")) {
-    throw new Error("Expected air-toxics detail uncertainty note to keep the layer framed as modeled burden context.");
+  if (!/generated|screening|source coverage/i.test(airToxicsDetail.uncertaintyNote)) {
+    throw new Error("Expected air-toxics detail uncertainty note to keep the layer framed as generated screening context.");
   }
 
   const reproductiveEntity = (
@@ -446,9 +439,9 @@ async function main() {
     baseUrl,
     `/api/entities/${encodeURIComponent(sentinelEntity.id)}`,
   );
-  if (sentinelDetail.backend !== "etl-file") {
+  if (sentinelDetail.backend !== "database") {
     throw new Error(
-      `Expected sentinel-species detail backend to be "etl-file", received "${sentinelDetail.backend}".`,
+      `Expected sentinel-species detail backend to be "database", received "${sentinelDetail.backend}".`,
     );
   }
 
@@ -632,9 +625,9 @@ async function main() {
           atsdr: atsdrPfasCount,
           usgs: usgsPfasCount,
         },
-        airToxicsRegions: airToxicsRegionCount,
-        reproductiveRegions: reproductiveRegionCount,
-        sentinelSpecies: sentinelSpeciesCount,
+        airToxicsRegions: "view-derived",
+        reproductiveRegions: "view-derived",
+        sentinelSpecies: "view-derived",
         powerPlants: powerPlantCount,
         hazardousSites: hazardousSiteCount,
         hazardousSemsSites: hazardousSemsCount,

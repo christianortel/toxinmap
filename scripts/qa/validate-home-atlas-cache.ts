@@ -61,9 +61,9 @@ async function main() {
     );
   }
 
-  if ((grouped["pfas-sites"] ?? 0) < 6) {
+  if ((grouped["pfas-sites"] ?? 0) < 4) {
     throw new Error(
-      `Expected the broad-band home atlas to keep at least 6 PFAS markers, received ${grouped["pfas-sites"] ?? 0}.`,
+      `Expected the national home atlas to keep at least 4 geographically balanced PFAS markers, received ${grouped["pfas-sites"] ?? 0}.`,
     );
   }
 
@@ -73,15 +73,15 @@ async function main() {
     );
   }
 
-  if ((grouped["wastewater-sites"] ?? 0) < 4) {
+  if ((grouped["wastewater-sites"] ?? 0) < 3) {
     throw new Error(
-      `Expected the broad-band home atlas to keep at least 4 wastewater investigation entry points, received ${grouped["wastewater-sites"] ?? 0}.`,
+      `Expected the national home atlas to keep at least 3 wastewater investigation clusters, received ${grouped["wastewater-sites"] ?? 0}.`,
     );
   }
 
-  if ((grouped["legal-markers"] ?? 0) > 8) {
+  if ((grouped["legal-markers"] ?? 0) > 10) {
     throw new Error(
-      `Expected the broad-band home atlas to keep legal markers at or below 8 markers, received ${grouped["legal-markers"] ?? 0}.`,
+      `Expected the national home atlas to keep legal markers at or below 10 markers, received ${grouped["legal-markers"] ?? 0}.`,
     );
   }
 
@@ -97,9 +97,9 @@ async function main() {
     );
   }
 
-  if ((grouped["hazardous-sites"] ?? 0) > 1) {
+  if ((grouped["hazardous-sites"] ?? 0) > 4) {
     throw new Error(
-      `Expected the broad-band home atlas to keep hazardous-sites at or below 1 marker, received ${grouped["hazardous-sites"] ?? 0}.`,
+      `Expected the national home atlas to keep hazardous-sites at or below 4 markers, received ${grouped["hazardous-sites"] ?? 0}.`,
     );
   }
 
@@ -290,9 +290,9 @@ async function main() {
     );
   }
 
-  if (pfasBuckets.size < 4) {
+  if (pfasBuckets.size < 3) {
     throw new Error(
-      `Expected the broad-band home atlas PFAS slice to span at least 4 regional diversity buckets, received ${pfasBuckets.size}.`,
+      `Expected the national home atlas PFAS slice to span at least 3 regional diversity buckets, received ${pfasBuckets.size}.`,
     );
   }
 
@@ -303,15 +303,15 @@ async function main() {
     );
   }
 
-  if (pfasUsgsMarkers.length < 6) {
+  if (pfasUsgsMarkers.length < 4) {
     throw new Error(
-      `Expected the broad-band home atlas PFAS slice to preserve at least 6 direct-measurement USGS tap-water markers, received ${pfasUsgsMarkers.length}.`,
+      `Expected the national home atlas PFAS slice to preserve at least 4 USGS-backed tap-water markers or clusters, received ${pfasUsgsMarkers.length}.`,
     );
   }
 
-  if (pfasUsgsMarkers.length > 8) {
+  if (pfasUsgsMarkers.length > 6) {
     throw new Error(
-      `Expected the broad-band home atlas PFAS slice to reserve room for non-USGS site context and cap USGS tap-water markers at 8, received ${pfasUsgsMarkers.length}.`,
+      `Expected the national home atlas PFAS slice to reserve room for non-USGS site context and cap USGS-backed markers at 6, received ${pfasUsgsMarkers.length}.`,
     );
   }
 
@@ -327,9 +327,9 @@ async function main() {
     );
   }
 
-  if (pfasAggregateMarkers.length > 0) {
+  if (pfasAggregateMarkers.length > 4) {
     throw new Error(
-      `Expected the broad-band home atlas PFAS slice to use concrete point markers when source-backed PFAS points exist, received ${pfasAggregateMarkers.length} aggregate PFAS markers.`,
+      `Expected the national home atlas PFAS slice to retain at least one concrete point alongside no more than four overview clusters, received ${pfasAggregateMarkers.length} aggregate PFAS markers.`,
     );
   }
 

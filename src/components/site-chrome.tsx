@@ -10,13 +10,13 @@ export function SiteChrome({ children }: { children: ReactNode }) {
   const immersive = pathname === "/" || pathname === "/explore";
 
   if (immersive) {
-    return <main className="relative z-10">{children}</main>;
+    return <main id="main-content" className="relative z-10">{children}</main>;
   }
 
   return (
     <>
       <SiteHeader />
-      <main className="relative z-10">{children}</main>
+      <main id="main-content" className="relative z-10">{children}</main>
       <SiteFooter />
     </>
   );

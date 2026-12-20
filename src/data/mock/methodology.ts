@@ -32,7 +32,7 @@ export const warningCategories: WarningCategory[] = [
     key: "reproductive",
     title: "Reproductive Signals",
     summary:
-      "Population-level fertility trends, infertility context, and literature-linked reproductive warning material.",
+      "Planned outcome evidence keeps semen measures, infertility prevalence, ovarian-reserve research, and demographic fertility distinct; the current map shows pathway context only.",
     accent: "var(--accent-bio-soft)",
   },
   {
@@ -65,21 +65,21 @@ export const featuredStats: FeaturedStat[] = [
 export const methodologyNarrativeBlocks: MethodologyNarrativeBlock[] = [
   {
     eyebrow: "What this is",
-    title: "A U.S. toxin globe for overlap, sequence, and blind spots.",
+    title: "An atlas for what is near us, what may move downstream, and what changes over time.",
     body:
-      "toxinmap.com is not a causation engine. It is a public-interest exploration tool designed to compare how industrial records, emerging chemical concern, PFAS site records, wastewater pathways, wildlife warning signs, and legal pressure become visible through different institutions and at different times.",
+      "ToxinMap is a global-horizon, U.S.-first evidence atlas. It connects reproductive-health research with industrial records, emerging chemical concern, PFAS records, wastewater pathways, ecological warning, and legal history while keeping every evidence class distinct.",
   },
   {
     eyebrow: "What this is not",
-    title: "Not every pattern on the globe is a measured exposure map.",
+    title: "A marker is an evidence lead—not an exposure reading or diagnosis.",
     body:
       "Some layers are direct measurements. Others are proxies, screening signals, literature context, or editorial case studies. A dense area can indicate overlap in records, but it should never be read as proof that a specific chemical caused a specific health outcome.",
   },
   {
-    eyebrow: "Why wildlife matters",
-    title: "Wildlife signals can matter before human-facing systems are complete.",
+    eyebrow: "Why early warning matters",
+    title: "Why reproductive and ecological warning signals matter.",
     body:
-      "Sentinel species evidence can indicate ecological stress worth investigating. It is important precisely because it may emerge before a fully mature regulatory or public-health map exists. It is also important to label that evidence class clearly so it is not mistaken for one-to-one human proof.",
+      "Population-level reproductive research and sentinel-species evidence can reveal patterns worth investigating before public monitoring systems are complete. ToxinMap presents those signals only at their supported geography and keeps them separate from direct exposure, individual health, and causal claims.",
   },
 ];
 
@@ -169,7 +169,7 @@ export const timelineStops: TimelineStop[] = [
   },
   {
     label: "Current view",
-    year: 2025,
+    year: new Date().getUTCFullYear(),
     summary: "Public registries remain uneven, but official, research, legal, and community signals are increasingly legible when viewed together.",
   },
 ];

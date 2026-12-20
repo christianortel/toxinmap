@@ -47,6 +47,11 @@ try {
   Assert-LastExitCode -Context "Zoom detail contract validation"
 
   Write-Host ""
+  Write-Host "==> running globe surface contract validation"
+  npm run qa:validate-globe-surface-contract
+  Assert-LastExitCode -Context "Globe surface contract validation"
+
+  Write-Host ""
   Write-Host "==> running local marker rendering validation"
   npm run qa:validate-local-marker-rendering
   Assert-LastExitCode -Context "Local marker rendering validation"
@@ -72,6 +77,16 @@ try {
   Assert-LastExitCode -Context "Selection context contract validation"
 
   Write-Host ""
+  Write-Host "==> running mobile surface contract validation"
+  npm run qa:validate-mobile-surface-contract
+  Assert-LastExitCode -Context "Mobile surface contract validation"
+
+  Write-Host ""
+  Write-Host "==> running layer and time control validation"
+  npm run qa:validate-layer-time-controls
+  Assert-LastExitCode -Context "Layer and time control validation"
+
+  Write-Host ""
   Write-Host "==> running local density contract validation"
   npm run qa:validate-local-density-contract
   Assert-LastExitCode -Context "Local density contract validation"
@@ -87,9 +102,24 @@ try {
   Assert-LastExitCode -Context "PFAS coverage note validation"
 
   Write-Host ""
+  Write-Host "==> running reproductive mission integrity validation"
+  npm run qa:validate-mission-integrity
+  Assert-LastExitCode -Context "Reproductive mission integrity validation"
+
+  Write-Host ""
   Write-Host "==> running no-browser interaction contract validation"
   npm run qa:validate-interaction-contract
   Assert-LastExitCode -Context "Interaction contract validation"
+
+  Write-Host ""
+  Write-Host "==> running request stability contract validation"
+  npm run qa:validate-request-stability-contract
+  Assert-LastExitCode -Context "Request stability contract validation"
+
+  Write-Host ""
+  Write-Host "==> running exact URL restoration validation"
+  npm run qa:validate-url-state-contract
+  Assert-LastExitCode -Context "Exact URL restoration validation"
 
   $health = Get-AppHealth
   if (-not $health -and $status.api.health) {

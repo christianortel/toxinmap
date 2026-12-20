@@ -32,7 +32,7 @@ export const explorerLayerDefinitions: ExplorerLayerDefinition[] = [
     accent: "#d08b5c",
     emphasis: "region",
     visibleByDefault: true,
-    description: "Modeled air-toxics context and source-screening zones inspired by official EPA methods.",
+    description: "Screening regions generated per view from clustered source-backed facility and release context.",
   },
   {
     id: "power-plants",
@@ -84,27 +84,27 @@ export const explorerLayerDefinitions: ExplorerLayerDefinition[] = [
   },
   {
     id: "sentinel-species",
-    label: "Sentinel species markers",
-    shortLabel: "Wildlife",
+    label: "Ecological warning context",
+    shortLabel: "Ecology",
     group: "wildlife",
-    category: "Sentinel record",
-    subcategory: "Wildlife abnormality",
+    category: "Literature context",
+    subcategory: "Derived ecological region",
     accent: "var(--accent-bio)",
     emphasis: "point",
     visibleByDefault: true,
-    description: "Wildlife signals that may act as ecological warning markers.",
+    description: "Literature-framed ecological warning regions derived from mapped contamination systems—not species observations.",
   },
   {
     id: "reproductive-regions",
-    label: "Reproductive-health regions",
-    shortLabel: "Reproductive",
+    label: "Endocrine pathway context",
+    shortLabel: "Pathways",
     group: "reproductive",
-    category: "Population context",
-    subcategory: "Regional trend lens",
+    category: "Literature-linked context",
+    subcategory: "View-derived region",
     accent: "var(--accent-bio-soft)",
     emphasis: "region",
     visibleByDefault: true,
-    description: "Regional context layers for reproductive-health indicators and study clusters.",
+    description: "A per-view literature lens derived from overlapping PFAS, wastewater, plastics, and petrochemical records—not a sperm, ovarian-reserve, infertility, or other health measurement.",
   },
   {
     id: "legal-markers",
@@ -124,7 +124,7 @@ export const explorerLayerDefinitions: ExplorerLayerDefinition[] = [
 export const explorerEntities: ExplorerEntity[] = mockEntities;
 
 const latestTimelineYear = timelineStops[timelineStops.length - 1]?.year ?? 2025;
-const activeTimelineYear = latestTimelineYear;
+const activeTimelineYear = Math.max(latestTimelineYear, new Date().getUTCFullYear());
 
 export const explorerTimelineRange: ExplorerTimelineRange = {
   activeYear: activeTimelineYear,

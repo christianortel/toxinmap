@@ -1,50 +1,120 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { loadLocalEnv } from "@/lib/env/load-local-env";
-
-loadLocalEnv();
-
-const connectionString = process.env.DATABASE_URL;
-
-const postgresOptions = {
-  max: 4,
-  idle_timeout: 20,
-  connect_timeout: 10,
-  prepare: false,
-} as const;
-
-type SqlClient = ReturnType<typeof postgres>;
-type DbClient = ReturnType<typeof drizzle>;
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 declare global {
-  var __toxinmapSqlClient: SqlClient | undefined;
-  var __toxinmapDbClient: DbClient | undefined;
+  interface CloudflareEnv {
+    HYPERDRIVE?: {
+      connectionString: string;
+    };
+  }
 }
 
-function createSqlClient() {
+export type SqlClient = ReturnType<typeof postgres>;
+export type DbClient = ReturnType<typeof drizzle>;
+
+export type DatabaseSession = Readonly<{
+  db: DbClient;
+  sql: SqlClient;
+  runtime: "cloudflare" | "local";
+}>;
+
+type ToxinmapDatabaseGlobals = typeof globalThis & {
+  __toxinmapLocalDatabaseSession?: DatabaseSession;
+};
+
+const cloudflareRequestSessions = new WeakMap<object, DatabaseSession>();
+
+function getCloudflareRequestContext() {
+  try {
+    return getCloudflareContext({ async: false });
+  } catch {
+    return null;
+  }
+}
+
+function createDatabaseSession(
+  connectionString: string,
+  runtime: DatabaseSession["runtime"],
+): DatabaseSession {
+  const sql = postgres(
+    connectionString,
+    runtime === "cloudflare"
+      ? {
+          max: 5,
+          connect_timeout: 10,
+          fetch_types: false,
+        }
+      : {
+          max: 4,
+          idle_timeout: 20,
+          connect_timeout: 10,
+          prepare: false,
+        },
+  );
+
+  return {
+    db: drizzle(sql),
+    sql,
+    runtime,
+  };
+}
+
+export function isCloudflareRequest() {
+  return Boolean(getCloudflareRequestContext());
+}
+
+export function getDatabaseSession(): DatabaseSession | null {
+  const cloudflareContext = getCloudflareRequestContext();
+  if (cloudflareContext) {
+    const connectionString = cloudflareContext.env.HYPERDRIVE?.connectionString;
+    if (!connectionString) {
+      return null;
+    }
+
+    const requestKey = cloudflareContext as object;
+    const existing = cloudflareRequestSessions.get(requestKey);
+    if (existing) {
+      return existing;
+    }
+
+    const session = createDatabaseSession(connectionString, "cloudflare");
+    cloudflareRequestSessions.set(requestKey, session);
+    return session;
+  }
+
+  const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
     return null;
   }
 
-  return postgres(connectionString, postgresOptions);
+  const globals = globalThis as ToxinmapDatabaseGlobals;
+  if (!globals.__toxinmapLocalDatabaseSession) {
+    globals.__toxinmapLocalDatabaseSession = createDatabaseSession(connectionString, "local");
+  }
+
+  return globals.__toxinmapLocalDatabaseSession;
 }
 
-export const sql =
-  connectionString ?
-    (globalThis.__toxinmapSqlClient ??= createSqlClient() ?? undefined)
-  : null;
+export function getDb() {
+  return getDatabaseSession()?.db ?? null;
+}
 
-export const db =
-  sql ?
-    (globalThis.__toxinmapDbClient ??= drizzle(sql))
-  : null;
+export function getSql() {
+  return getDatabaseSession()?.sql ?? null;
+}
+
+export function isDatabaseConfigured() {
+  return Boolean(getDatabaseSession());
+}
 
 export async function closeDbConnection() {
-  if (!sql) {
+  const globals = globalThis as ToxinmapDatabaseGlobals;
+  const session = globals.__toxinmapLocalDatabaseSession;
+  if (!session) {
     return;
   }
 
-  await sql.end({ timeout: 5 });
-  globalThis.__toxinmapSqlClient = undefined;
-  globalThis.__toxinmapDbClient = undefined;
+  await session.sql.end({ timeout: 5 });
+  globals.__toxinmapLocalDatabaseSession = undefined;
 }

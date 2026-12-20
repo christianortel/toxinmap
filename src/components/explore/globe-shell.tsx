@@ -7,8 +7,16 @@ import {
   evaluateGlobeRendererSupport,
   type GlobeRendererSupportStatus,
 } from "@/lib/map/browser-support";
+import type { ExplorerVisibleEntity } from "@/types/explorer";
 
-export function GlobeShell() {
+type GlobeShellProps = {
+  initialHomeAtlas?: {
+    query: string;
+    entities: ExplorerVisibleEntity[];
+  };
+};
+
+export function GlobeShell({ initialHomeAtlas }: GlobeShellProps) {
   const [supportStatus, setSupportStatus] = useState<GlobeRendererSupportStatus | null>(null);
 
   useEffect(() => {
@@ -29,7 +37,7 @@ export function GlobeShell() {
   return (
     <section className="relative h-[100svh] overflow-hidden bg-[#05070a]">
       {shouldRenderPublicGlobe ? (
-        <GlobeShellSupported />
+        <GlobeShellSupported initialHomeAtlas={initialHomeAtlas} />
       ) : fallbackStatus ? (
         <GlobeBrowserFallback supportStatus={fallbackStatus} />
       ) : (

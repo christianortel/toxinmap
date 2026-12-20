@@ -1,12 +1,59 @@
-import { Suspense } from "react";
-import { GlobeShell } from "@/components/explore/globe-shell";
+import { Atlas } from "@/components/atlas/atlas";
+import { redirect } from "next/navigation";
 
-export default function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // Preserve shared investigations from the original record explorer.
+  const query = await searchParams;
+  if (
+    [
+      "entity",
+      "layers",
+      "groups",
+      "chips",
+      "cameraLng",
+      "q",
+      "place",
+      "year",
+      "e2e",
+    ].some((key) => key in query)
+  ) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (typeof value === "string") params.set(key, value);
+      else value?.forEach((item) => params.append(key, item));
+    }
+    redirect("/explore?" + params);
+  }
   return (
-    <div>
-      <Suspense fallback={<div className="min-h-screen animate-pulse bg-[#05070a]" />}>
-        <GlobeShell />
-      </Suspense>
-    </div>
+    <Atlas
+      initialExample={
+        query.example === "pittsburgh"
+          ? query.flow === "water"
+            ? "water"
+            : "air"
+          : undefined
+      }
+      initialFinder={query.nearby === "1"}
+      initialFacility={
+        typeof query.facility === "string" ? query.facility : undefined
+      }
+      initialSubstance={
+        typeof query.substance === "string" ? query.substance : undefined
+      }
+      initialMedium={
+        typeof query.medium === "string" ? query.medium : undefined
+      }
+      initialYear={Number(query.period)}
+      initialChemical={
+        typeof query.compound === "string" ? query.compound : undefined
+      }
+      initialRecord={
+        typeof query.record === "string" ? query.record : undefined
+      }
+    />
   );
 }

@@ -1,16 +1,18 @@
 "use client";
 
-import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Layers3 } from "lucide-react";
+import { Layers3, RefreshCcw } from "lucide-react";
 import { explorerFilterChips, explorerTimelineRange } from "@/content/explorer-data";
 import { DetailDrawerShell } from "@/components/explore/detail-drawer-shell";
 import { GlobeRendererBoundary } from "@/components/explore/globe-renderer-boundary";
 import { LayerControlShell } from "@/components/explore/layer-control-shell";
 import { MapLegendShell } from "@/components/explore/map-legend-shell";
 import { SearchControlShell } from "@/components/explore/search-control-shell";
+import { TimelineShell } from "@/components/explore/timeline-shell";
 import { ViewerControlsShell } from "@/components/explore/viewer-controls-shell";
 import { fetchJson } from "@/lib/api";
 import { buildLegendItems } from "@/lib/map/legend";
@@ -25,6 +27,9 @@ import {
   getZoomScaledPointMultiplier,
 } from "@/lib/map/camera";
 import { resolveExplorerEntityActivation } from "@/lib/map/entity-activation";
+import { resolveExplorerMobileSurface } from "@/lib/map/mobile-surface";
+import { getQuantizedMapCenterSearchParams } from "@/lib/map/spatial-query";
+import { PUBLIC_GLOBE_TILE_PROVIDER } from "@/lib/map/globe-surface";
 import { buildExplorerUrlState, parseExplorerUrlState } from "@/lib/map/url-state";
 import { useExplorerStore } from "@/store/explorer-store";
 import type {
@@ -41,13 +46,21 @@ type LayerSummary = {
   sourceIds: string[];
   preferredSource: "database" | "etl-file" | "mock" | "none";
   sourceTruthNote: string | null;
+  countBasis: "indexed" | "view-derived";
 };
 
-export function GlobeShellSupported() {
+type GlobeShellSupportedProps = {
+  initialHomeAtlas?: {
+    query: string;
+    entities: ExplorerVisibleEntity[];
+  };
+};
+
+export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedProps) {
   const [homeSignal, setHomeSignal] = useState(0);
+  const [isUrlHydrated, setIsUrlHydrated] = useState(false);
   const [isResolvingLocation, setIsResolvingLocation] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
-  const [layersOpen, setLayersOpen] = useState(false);
   const [locationFeedback, setLocationFeedback] = useState<{
     tone: "neutral" | "success" | "error";
     message: string;
@@ -64,12 +77,19 @@ export function GlobeShellSupported() {
   const browserE2ERunIdRef = useRef(searchParams.get("e2eRunId"));
   const browserE2EAutoCloseRef = useRef(searchParams.get("e2eAutoClose") === "1");
   const browserE2EStartedRef = useRef(false);
+  const desktopLayerButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileLayerButtonRef = useRef<HTMLButtonElement>(null);
   const activeGroups = useExplorerStore((state) => state.activeGroups);
   const activeLayerIds = useExplorerStore((state) => state.activeLayerIds);
+  const layerOpacities = useExplorerStore((state) => state.layerOpacities);
   const activeYear = useExplorerStore((state) => state.activeYear);
+  const comparisonYear = useExplorerStore((state) => state.comparisonYear);
+  const timelineRange = useExplorerStore((state) => state.timelineRange);
   const activeFilterChips = useExplorerStore((state) => state.activeFilterChips);
   const searchQuery = useExplorerStore((state) => state.searchQuery);
   const isSearchOpen = useExplorerStore((state) => state.isSearchOpen);
+  const isLayerPanelOpen = useExplorerStore((state) => state.isLayerPanelOpen);
+  const isTimelinePanelOpen = useExplorerStore((state) => state.isTimelinePanelOpen);
   const cameraHeight = useExplorerStore((state) => state.cameraHeight);
   const cameraCenter = useExplorerStore((state) => state.cameraCenter);
   const isCameraAtHome = useExplorerStore((state) => state.isCameraAtHome);
@@ -86,6 +106,8 @@ export function GlobeShellSupported() {
   const setCameraView = useExplorerStore((state) => state.setCameraView);
   const setCameraAtHome = useExplorerStore((state) => state.setCameraAtHome);
   const setSearchQuery = useExplorerStore((state) => state.setSearchQuery);
+  const setLayerPanelOpen = useExplorerStore((state) => state.setLayerPanelOpen);
+  const setTimelinePanelOpen = useExplorerStore((state) => state.setTimelinePanelOpen);
   const resetExplorerFilters = useExplorerStore((state) => state.resetExplorerFilters);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   if (searchParams.get("e2e") === "1") {
@@ -113,8 +135,11 @@ export function GlobeShellSupported() {
     const params = new URLSearchParams({
       year: activeYear.toString(),
       cameraBand,
-      centerLat: cameraCenter[1].toString(),
-      centerLng: cameraCenter[0].toString(),
+      ...getQuantizedMapCenterSearchParams({
+        cameraBand,
+        centerLat: cameraCenter[1],
+        centerLng: cameraCenter[0],
+      }),
     });
 
     if (activeGroups.length) {
@@ -139,22 +164,90 @@ export function GlobeShellSupported() {
     data: visibleEntities = [],
     error: mapEntitiesError,
     isFetching: isMapEntitiesFetching,
+    refetch: refetchMapEntities,
   } = useQuery({
+    enabled: isUrlHydrated,
     queryKey: ["explorer", "map-entities", mapEntitiesQuery],
-    queryFn: () => fetchJson<ExplorerVisibleEntity[]>(`/api/map-entities?${mapEntitiesQuery}`),
+    queryFn: ({ signal }) =>
+      fetchJson<ExplorerVisibleEntity[]>(`/api/map-entities?${mapEntitiesQuery}`, { signal }),
+    initialData:
+      initialHomeAtlas?.query === mapEntitiesQuery ? initialHomeAtlas.entities : undefined,
     placeholderData: (previousData) => previousData,
     staleTime: 60_000,
   });
-  const { data: layerSummaries } = useQuery({
-    queryKey: ["explorer", "layers"],
-    queryFn: () => fetchJson<LayerSummary[]>("/api/layers"),
+  const comparisonMapEntitiesQuery = useMemo(() => {
+    if (comparisonYear === null) {
+      return null;
+    }
+
+    const params = new URLSearchParams({
+      year: comparisonYear.toString(),
+      cameraBand,
+      ...getQuantizedMapCenterSearchParams({
+        cameraBand,
+        centerLat: cameraCenter[1],
+        centerLng: cameraCenter[0],
+      }),
+    });
+
+    if (activeGroups.length) {
+      params.set("groups", activeGroups.join(","));
+    }
+
+    if (activeLayerIds.length) {
+      params.set("layers", activeLayerIds.join(","));
+    }
+
+    if (activeFilterChips.length) {
+      params.set("chips", activeFilterChips.join(","));
+    }
+
+    return params.toString();
+  }, [
+    activeFilterChips,
+    activeGroups,
+    activeLayerIds,
+    cameraBand,
+    cameraCenter,
+    comparisonYear,
+  ]);
+  const {
+    data: comparisonVisibleEntities,
+    error: comparisonMapEntitiesError,
+    isFetching: isComparisonMapEntitiesFetching,
+    refetch: refetchComparisonMapEntities,
+  } = useQuery({
+    enabled: isUrlHydrated && comparisonMapEntitiesQuery !== null,
+    queryKey: ["explorer", "map-entities", "comparison", comparisonMapEntitiesQuery],
+    queryFn: ({ signal }) =>
+      comparisonMapEntitiesQuery
+        ? fetchJson<ExplorerVisibleEntity[]>(
+            `/api/map-entities?${comparisonMapEntitiesQuery}`,
+            { signal },
+          )
+        : Promise.resolve([]),
+    staleTime: 60_000,
   });
-  const { data: searchResults = [], isFetching: isSearchFetching } = useQuery({
+  const {
+    data: layerSummaries,
+    error: layerSummariesError,
+    refetch: refetchLayerSummaries,
+  } = useQuery({
+    queryKey: ["explorer", "layers"],
+    queryFn: ({ signal }) => fetchJson<LayerSummary[]>("/api/layers", { signal }),
+  });
+  const {
+    data: searchResults = [],
+    error: searchError,
+    isFetching: isSearchFetching,
+    refetch: refetchSearch,
+  } = useQuery({
     enabled: deferredSearchQuery.trim().length > 0,
     queryKey: ["explorer", "search", deferredSearchQuery],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       fetchJson<ExplorerSearchResult[]>(
         `/api/search?q=${encodeURIComponent(deferredSearchQuery.trim())}`,
+        { signal },
       ),
     staleTime: 60_000,
   });
@@ -183,18 +276,85 @@ export function GlobeShellSupported() {
   } = useQuery({
     enabled: Boolean(nearbyQuery),
     queryKey: ["explorer", "nearby", nearbyQuery],
-    queryFn: () => fetchJson<ExplorerNearbyResponse>(`/api/nearby?${nearbyQuery}`),
+    queryFn: ({ signal }) =>
+      fetchJson<ExplorerNearbyResponse>(`/api/nearby?${nearbyQuery}`, { signal }),
   });
 
   const sourceCount = useMemo(() => {
+    if (!layerSummaries) {
+      return null;
+    }
+
     const uniqueSourceIds = new Set<string>();
-    for (const summary of layerSummaries ?? []) {
+    for (const summary of layerSummaries) {
       for (const sourceId of summary.sourceIds) {
         uniqueSourceIds.add(sourceId);
       }
     }
     return uniqueSourceIds.size;
   }, [layerSummaries]);
+  const layerMetadataState =
+    layerSummaries !== undefined
+      ? layerSummariesError
+        ? "stale"
+        : "ready"
+      : layerSummariesError
+        ? "error"
+        : "loading";
+  const closeLayerPanel = useCallback(() => {
+    setLayerPanelOpen(false);
+
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        const focusTarget = [
+          desktopLayerButtonRef.current,
+          mobileLayerButtonRef.current,
+        ].find((element) => element && element.getClientRects().length > 0);
+        focusTarget?.focus();
+      });
+    }
+  }, [setLayerPanelOpen]);
+  const closeTimelinePanel = useCallback(() => {
+    setTimelinePanelOpen(false);
+
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        const focusTarget = [
+          desktopLayerButtonRef.current,
+          mobileLayerButtonRef.current,
+        ].find((element) => element && element.getClientRects().length > 0);
+        focusTarget?.focus();
+      });
+    }
+  }, [setTimelinePanelOpen]);
+
+  useEffect(() => {
+    if (!isLayerPanelOpen && !isTimelinePanelOpen) {
+      return;
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (isTimelinePanelOpen) {
+        closeTimelinePanel();
+      } else {
+        closeLayerPanel();
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [
+    closeLayerPanel,
+    closeTimelinePanel,
+    isLayerPanelOpen,
+    isTimelinePanelOpen,
+  ]);
 
   useEffect(() => {
     if (urlHydratedRef.current) return;
@@ -207,6 +367,8 @@ export function GlobeShellSupported() {
       activeLayerIds: layerRegistry.filter((layer) => layer.visibleByDefault).map((layer) => layer.id),
       activeFilterChips: [],
       activeYear: explorerTimelineRange.activeYear,
+      comparisonYear: null,
+      layerOpacities,
       minYear: explorerTimelineRange.startYear,
       maxYear: explorerTimelineRange.endYear,
       searchQuery: "",
@@ -214,8 +376,25 @@ export function GlobeShellSupported() {
     });
 
     replaceExplorerState(parsedState);
+    if (
+      parsedState.cameraTarget?.height !== undefined &&
+      Number.isFinite(parsedState.cameraTarget.height)
+    ) {
+      setCameraView({
+        coordinates: parsedState.cameraTarget.coordinates,
+        height: parsedState.cameraTarget.height,
+      });
+      setCameraAtHome(false);
+    }
     urlHydratedRef.current = true;
-  }, [replaceExplorerState, searchParams]);
+    setIsUrlHydrated(true);
+  }, [
+    layerOpacities,
+    replaceExplorerState,
+    searchParams,
+    setCameraAtHome,
+    setCameraView,
+  ]);
 
   useEffect(() => {
     if (!urlHydratedRef.current) return;
@@ -230,52 +409,85 @@ export function GlobeShellSupported() {
       activeGroups,
       activeLayerIds,
       activeYear,
+      comparisonYear,
       activeFilterChips,
       searchQuery,
       nearbyFocus,
-      cameraTarget,
+      cameraTarget: {
+        label: "Current map view",
+        coordinates: cameraCenter,
+        height: cameraHeight,
+      },
+      timeRange: {
+        startYear: timelineRange[0],
+        endYear: timelineRange[1],
+      },
+      layerOpacities,
     });
-    const current = searchParams.toString();
     const next = nextParams.toString();
-    if (current === next) return;
+    const timeoutId = window.setTimeout(() => {
+      const current = new URLSearchParams(window.location.search).toString();
+      if (current === next) return;
 
-    startTransition(() => {
       router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
-    });
+    }, 240);
+
+    return () => window.clearTimeout(timeoutId);
   }, [
     activeFilterChips,
     activeGroups,
     activeLayerIds,
     activeYear,
-    cameraTarget,
+    cameraCenter,
+    cameraHeight,
+    comparisonYear,
+    layerOpacities,
     nearbyFocus,
     pathname,
     router,
     searchQuery,
-    searchParams,
     selectedEntityId,
+    timelineRange,
   ]);
-
-  useEffect(() => {
-    if (selectedEntityId || nearbyFocus) {
-      setLayersOpen(false);
-    }
-  }, [nearbyFocus, selectedEntityId]);
 
   const globeEntities = visibleEntities;
   const selectedVisibleEntity =
     globeEntities.find((entity) => entity.id === selectedEntityId) ?? null;
   const selectedEntity = selectedVisibleEntity;
   const renderedSignalCount = visibleEntities.length;
+  const representedRecordCount = useMemo(
+    () =>
+      visibleEntities.reduce(
+        (total, entity) => total + (entity.isAggregate ? (entity.aggregateCount ?? 1) : 1),
+        0,
+      ),
+    [visibleEntities],
+  );
+  const comparisonRepresentedRecordCount = useMemo(
+    () =>
+      (comparisonVisibleEntities ?? []).reduce(
+        (total, entity) =>
+          total + (entity.isAggregate ? (entity.aggregateCount ?? 1) : 1),
+        0,
+      ),
+    [comparisonVisibleEntities],
+  );
   const legendItems = useMemo(
     () => buildLegendItems(visibleEntities as ExplorerVisibleEntity[]),
     [visibleEntities],
   );
   const cameraBandLabel =
     cameraBand === "national" ? "National" : cameraBand === "regional" ? "Regional" : "Local";
-  const legendViewSummary = `${renderedSignalCount.toLocaleString()} onscreen / ${activeLayerIds.length}/${layerRegistry.length} layers / ${cameraBandLabel}`;
+  const legendViewSummary = `${renderedSignalCount.toLocaleString()} markers / ${representedRecordCount.toLocaleString()} records / ${activeLayerIds.length}/${layerRegistry.length} layers`;
   const hasDetailSurface = Boolean(selectedEntityId || nearbySummary || isNearbyFetching || nearbyError);
-  const hasMobileDetailSurface = hasDetailSurface && !layersOpen;
+  const activeMobileSurface = resolveExplorerMobileSurface({
+    isSearchOpen,
+    searchQuery,
+    isLayerPanelOpen,
+    isTimelinePanelOpen,
+    hasDetailSurface,
+  });
+  const hasMobileDetailSurface = activeMobileSurface === "detail";
   const topLayerLabels = legendItems.slice(0, 3).map((item) => item.label);
   const commandScopeLabel = nearbyFocus?.label ?? `${cameraBandLabel} scope`;
   const selectionContext = useMemo(
@@ -762,6 +974,8 @@ export function GlobeShellSupported() {
   return (
     <section
       data-testid="explorer-shell"
+      role="region"
+      aria-labelledby="toxinmap-explorer-title"
       data-camera-band={cameraBand}
       data-camera-height={Math.round(cameraHeight)}
       data-point-resolution={pointResolution}
@@ -769,8 +983,18 @@ export function GlobeShellSupported() {
       data-rendered-signal-count={renderedSignalCount}
       data-selected-entity-id={selectedEntityId ?? ""}
       data-nearby-label={nearbyFocus?.label ?? ""}
+      data-mobile-surface={activeMobileSurface}
+      data-active-year={activeYear}
+      data-comparison-year={comparisonYear ?? ""}
+      data-layer-opacity-overrides={Object.values(layerOpacities).filter(
+        (opacity) => opacity !== undefined && opacity < 1,
+      ).length}
       className="relative h-[100svh] overflow-hidden bg-[#05070a]"
     >
+      <h1 id="toxinmap-explorer-title" className="sr-only">
+        Explore environmental records, pathways, reproductive-health research, and legal history
+        across the United States
+      </h1>
       <GlobeRendererBoundary
         mode="main"
         entities={globeEntities}
@@ -778,16 +1002,78 @@ export function GlobeShellSupported() {
         cameraBand={cameraBand}
       />
 
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_16%,rgba(57,116,150,0.12),transparent_22%),radial-gradient(circle_at_78%_14%,rgba(194,137,79,0.12),transparent_18%),linear-gradient(180deg,rgba(3,6,8,0.02),rgba(3,6,8,0.18)_42%,rgba(3,6,8,0.42))]" />
-      <div className="command-grid pointer-events-none absolute inset-0 opacity-60" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_16%,rgba(57,116,150,0.1),transparent_22%),radial-gradient(circle_at_78%_14%,rgba(194,137,79,0.1),transparent_18%),linear-gradient(180deg,rgba(3,6,8,0.01),rgba(3,6,8,0.08)_42%,rgba(3,6,8,0.24))]" />
+      <div className="command-grid pointer-events-none absolute inset-0 opacity-45" />
       <div className="command-frame" />
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-4 p-4">
+      {isMapEntitiesFetching && visibleEntities.length === 0 ? (
+        <div aria-live="polite" className="pointer-events-none absolute bottom-16 left-1/2 z-30 -translate-x-1/2 rounded-full border border-[#9fc6d5]/20 bg-[rgba(5,9,12,0.76)] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#c7e0e8] backdrop-blur-xl">
+          Indexing live regional records…
+        </div>
+      ) : null}
+      {mapEntitiesError ? (
+        <div
+          role="alert"
+          className="pointer-events-auto absolute bottom-16 left-1/2 z-30 flex w-[calc(100%_-_2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-[#d08b5c]/30 bg-[rgba(25,12,8,0.9)] px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-xl"
+        >
+          <span>
+            {visibleEntities.length > 0
+              ? "Map update failed. Showing the previous records."
+              : "The live atlas request failed."}
+          </span>
+          <button
+            type="button"
+            onClick={() => void refetchMapEntities()}
+            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/6 px-3 text-xs text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            <RefreshCcw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      <div className="sr-only" aria-live="polite">
+        {renderedSignalCount.toLocaleString()} map markers representing {representedRecordCount.toLocaleString()} records in the current {cameraBandLabel.toLowerCase()} view.
+      </div>
+
+      <nav
+        aria-label="Map navigation"
+        className="pointer-events-auto absolute left-1/2 top-4 z-30 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-[rgba(5,9,12,0.72)] p-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.28)] backdrop-blur-xl lg:flex"
+      >
+        <Link href="/" className="rounded-full bg-white/8 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
+          toxinmap
+        </Link>
+        <Link href="/sources" className="rounded-full px-3 py-2 text-[10px] uppercase tracking-[0.16em] text-white/60 transition hover:bg-white/7 hover:text-white">
+          Sources
+        </Link>
+        <Link href="/coverage" className="rounded-full px-3 py-2 text-[10px] uppercase tracking-[0.16em] text-white/60 transition hover:bg-white/7 hover:text-white">
+          Coverage
+        </Link>
+        <Link href="/methodology" className="rounded-full px-3 py-2 text-[10px] uppercase tracking-[0.16em] text-white/60 transition hover:bg-white/7 hover:text-white">
+          How to read
+        </Link>
+        <Link href="/case-studies" className="rounded-full px-3 py-2 text-[10px] uppercase tracking-[0.16em] text-white/60 transition hover:bg-white/7 hover:text-white">
+          Field files
+        </Link>
+      </nav>
+
+      <div className="explorer-safe-padding pointer-events-none absolute inset-0 flex flex-col justify-between gap-4">
         <div className="pointer-events-auto flex items-start justify-between gap-4">
-          <div className="flex max-w-[440px] flex-col gap-3">
+          <div
+            className={`w-full max-w-[440px] flex-col gap-3 ${
+              activeMobileSurface === "layers" ||
+              activeMobileSurface === "timeline"
+                ? "hidden xl:flex"
+                : "flex"
+            }`}
+          >
             <SearchControlShell
               results={searchResults}
               isSearchLoading={isSearchFetching}
+              searchErrorMessage={
+                searchError ? "Mapped-record search could not be refreshed." : null
+              }
+              onRetrySearch={() => void refetchSearch()}
               nearbySummary={nearbySummary ?? null}
               locationFeedback={locationFeedback}
               nearbyErrorMessage={nearbyError instanceof Error ? nearbyError.message : null}
@@ -807,10 +1093,13 @@ export function GlobeShellSupported() {
 
           <div className="flex items-start gap-3">
             <button
+              ref={desktopLayerButtonRef}
               type="button"
-              onClick={() => setLayersOpen((value) => !value)}
-              className="hud-panel-slim inline-flex items-center gap-2 border-[rgba(87,132,154,0.1)] bg-[rgba(8,12,18,0.44)] px-3 py-2 text-[var(--foreground-muted)] transition hover:text-white"
+              onClick={() => setLayerPanelOpen(!isLayerPanelOpen)}
+              className="hud-panel-slim hidden items-center gap-2 border-[rgba(87,132,154,0.1)] bg-[rgba(8,12,18,0.44)] px-3 py-2 text-[var(--foreground-muted)] transition hover:text-white md:inline-flex"
               aria-label="Toggle layers"
+              aria-expanded={isLayerPanelOpen}
+              aria-controls="toxinmap-desktop-layers toxinmap-mobile-layers"
             >
               <Layers3 className="h-4.5 w-4.5" />
               <span className="status-rail text-white">Layers</span>
@@ -831,26 +1120,63 @@ export function GlobeShellSupported() {
           </div>
         </div>
 
-        <div className="pointer-events-none flex justify-end">
-          {layersOpen ? (
+      <div
+        className={`pointer-events-none flex justify-end ${
+          hasDetailSurface ? "xl:mr-[336px] 2xl:mr-[366px]" : ""
+        }`}
+      >
+          {isLayerPanelOpen || isTimelinePanelOpen ? (
             <motion.div
+              key={isTimelinePanelOpen ? "timeline" : "layers"}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
-              className="pointer-events-auto hidden w-[320px] xl:block"
+              className="pointer-events-auto hidden w-[340px] xl:block"
             >
-              <LayerControlShell
-                visibleEntities={visibleEntities as ExplorerVisibleEntity[]}
-                layerSummaries={layerSummaries ?? []}
-                sourceCount={sourceCount}
-              />
+              {isTimelinePanelOpen ? (
+                <TimelineShell
+                  visibleCount={representedRecordCount}
+                  comparisonState={
+                    isComparisonMapEntitiesFetching
+                      ? "loading"
+                      : comparisonMapEntitiesError
+                        ? "error"
+                        : comparisonVisibleEntities
+                          ? "ready"
+                          : "idle"
+                  }
+                  queriedComparisonSnapshot={
+                    comparisonYear !== null && comparisonVisibleEntities
+                      ? {
+                          year: comparisonYear,
+                          visibleCount: comparisonRepresentedRecordCount,
+                        }
+                      : null
+                  }
+                  onRetryComparison={() =>
+                    void refetchComparisonMapEntities()
+                  }
+                  onClose={closeTimelinePanel}
+                  panelId="toxinmap-desktop-timeline"
+                />
+              ) : (
+                <LayerControlShell
+                  visibleEntities={visibleEntities as ExplorerVisibleEntity[]}
+                  layerSummaries={layerSummaries ?? []}
+                  sourceCount={sourceCount}
+                  metadataState={layerMetadataState}
+                  onRetryMetadata={() => void refetchLayerSummaries()}
+                  onOpenTimeline={() => setTimelinePanelOpen(true)}
+                  panelId="toxinmap-desktop-layers"
+                />
+              )}
             </motion.div>
           ) : null}
         </div>
       </div>
 
-      {layersOpen ? (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 top-24 xl:hidden">
+      {activeMobileSurface === "layers" ? (
+        <div className="explorer-safe-inset pointer-events-none absolute z-50 xl:hidden">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -861,6 +1187,46 @@ export function GlobeShellSupported() {
               visibleEntities={visibleEntities as ExplorerVisibleEntity[]}
               layerSummaries={layerSummaries ?? []}
               sourceCount={sourceCount}
+              metadataState={layerMetadataState}
+              onRetryMetadata={() => void refetchLayerSummaries()}
+              onOpenTimeline={() => setTimelinePanelOpen(true)}
+              onClose={closeLayerPanel}
+              panelId="toxinmap-mobile-layers"
+            />
+          </motion.div>
+        </div>
+      ) : null}
+
+      {activeMobileSurface === "timeline" ? (
+        <div className="explorer-safe-inset pointer-events-none absolute z-50 xl:hidden">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: "easeOut" }}
+            className="pointer-events-auto h-full overflow-hidden"
+          >
+            <TimelineShell
+              visibleCount={representedRecordCount}
+              comparisonState={
+                isComparisonMapEntitiesFetching
+                  ? "loading"
+                  : comparisonMapEntitiesError
+                    ? "error"
+                    : comparisonVisibleEntities
+                      ? "ready"
+                      : "idle"
+              }
+              queriedComparisonSnapshot={
+                comparisonYear !== null && comparisonVisibleEntities
+                  ? {
+                      year: comparisonYear,
+                      visibleCount: comparisonRepresentedRecordCount,
+                    }
+                  : null
+              }
+              onRetryComparison={() => void refetchComparisonMapEntities()}
+              onClose={closeTimelinePanel}
+              panelId="toxinmap-mobile-timeline"
             />
           </motion.div>
         </div>
@@ -870,30 +1236,66 @@ export function GlobeShellSupported() {
         <div className="pointer-events-auto">
           <MapLegendShell
             items={legendItems}
+            entities={visibleEntities as ExplorerVisibleEntity[]}
             cameraBand={cameraBandLabel}
             viewSummary={legendViewSummary}
+            onSelectEntity={handleEntityActivation}
           />
         </div>
       </div>
 
-      {!hasDetailSurface ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 right-20 lg:hidden">
-          <div className="hud-panel-slim pointer-events-auto max-w-[228px] border-[rgba(87,132,154,0.1)] bg-[rgba(8,12,18,0.44)] px-3.5 py-2.5">
+      {activeMobileSurface === "none" ? (
+        <div className="explorer-safe-mobile-rail pointer-events-none absolute lg:hidden">
+          <div className="hud-panel-slim pointer-events-auto w-full max-w-[360px] border-[rgba(87,132,154,0.1)] bg-[rgba(8,12,18,0.44)] px-3.5 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="status-rail">{cameraBandLabel}</p>
-                <p className="mt-1 text-sm text-white">{renderedSignalCount.toLocaleString()} onscreen</p>
+                <p className="mt-1 text-sm text-white">{renderedSignalCount.toLocaleString()} markers</p>
                 <p className="mt-1 text-[11px] text-[var(--foreground-soft)]">
-                  {activeLayerIds.length}/{layerRegistry.length} layers active
+                  {representedRecordCount.toLocaleString()} records represented
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setLayersOpen(true)}
-                className="rounded-full border border-white/10 bg-white/6 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-white"
-              >
-                Layers
-              </button>
+              <div className="flex items-center gap-1.5">
+                <details className="group relative">
+                  <summary className="cursor-pointer list-none rounded-full border border-white/10 bg-white/4 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-white/70">
+                    Records
+                  </summary>
+                  <div className="absolute bottom-[calc(100%+0.6rem)] right-0 z-50 max-h-[46vh] w-72 overflow-y-auto rounded-2xl border border-white/10 bg-[rgba(8,12,18,0.96)] p-2 shadow-2xl backdrop-blur-xl">
+                    <p className="px-2 py-2 text-[10px] uppercase tracking-[0.18em] text-white/70">
+                      Records in this view
+                    </p>
+                    {visibleEntities.slice(0, 12).map((entity) => (
+                      <button
+                        key={entity.id}
+                        type="button"
+                        onClick={() => handleEntityActivation(entity)}
+                        className="w-full rounded-xl px-2 py-2 text-left transition hover:bg-white/7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                      >
+                        <span className="block truncate text-xs text-white">{entity.title}</span>
+                        <span className="mt-1 block truncate text-[10px] text-[var(--foreground-soft)]">
+                          {entity.locationLabel}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+                <Link
+                  href="/methodology"
+                  className="rounded-full border border-white/10 bg-white/4 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-white/70"
+                >
+                  Guide
+                </Link>
+                <button
+                  ref={mobileLayerButtonRef}
+                  type="button"
+                  onClick={() => setLayerPanelOpen(true)}
+                  aria-expanded={isLayerPanelOpen}
+                  aria-controls="toxinmap-mobile-layers"
+                  className="rounded-full border border-white/10 bg-white/6 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.16em] text-white"
+                >
+                  Layers
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -919,7 +1321,7 @@ export function GlobeShellSupported() {
       ) : null}
 
       {hasMobileDetailSurface ? (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 xl:hidden">
+        <div className="explorer-safe-mobile-detail pointer-events-none absolute z-40 xl:hidden">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1011,6 +1413,16 @@ export function GlobeShellSupported() {
           ))}
         </div>
       ) : null}
+
+      <div
+        className={`explorer-safe-attribution pointer-events-auto absolute bottom-[7.25rem] z-20 rounded-full border border-white/8 bg-black/45 px-2.5 py-1 text-[9px] text-white/45 backdrop-blur-md lg:bottom-2 ${
+          activeMobileSurface === "none" ? "" : "hidden xl:block"
+        }`}
+      >
+        Map tiles © <a className="underline underline-offset-2 hover:text-white" href={PUBLIC_GLOBE_TILE_PROVIDER.attributionUrl} target="_blank" rel="noreferrer">{PUBLIC_GLOBE_TILE_PROVIDER.attributionLabel}</a>
+        <span className="mx-1.5">·</span>
+        <Link className="underline underline-offset-2 hover:text-white" href="/sources">Data provenance</Link>
+      </div>
     </section>
   );
 }
