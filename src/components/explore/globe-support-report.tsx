@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, Monitor, ShieldAlert } from "lucide-react";
 import {
@@ -18,9 +18,11 @@ function buildSnapshot(): SupportSnapshot {
 }
 
 export function GlobeSupportReport() {
-  const [snapshot] = useState<SupportSnapshot | null>(() =>
-    typeof window === "undefined" ? null : buildSnapshot(),
-  );
+  const [snapshot, setSnapshot] = useState<SupportSnapshot | null>(null);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setSnapshot(buildSnapshot()));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#05070a,#090c10)] px-6 py-10 text-white">
@@ -30,7 +32,9 @@ export function GlobeSupportReport() {
             <p className="text-[11px] uppercase tracking-[0.3em] text-[var(--foreground-soft)]">
               Globe support diagnostics
             </p>
-            <h1 className="mt-2 font-serif text-5xl tracking-[-0.05em]">Local browser capability report</h1>
+            <h1 className="mt-2 font-serif text-5xl tracking-[-0.05em]">
+              Local browser capability report
+            </h1>
           </div>
           <Link
             href="/"
@@ -66,8 +70,14 @@ export function GlobeSupportReport() {
 
               <div className="grid gap-4 md:grid-cols-2">
                 <DiagnosticCard label="Browser" value={snapshot.browserLabel} />
-                <DiagnosticCard label="Renderer" value={snapshot.renderer ?? "Unavailable"} />
-                <DiagnosticCard label="WebGL" value={snapshot.webglLoose ? "Available" : "Unavailable"} />
+                <DiagnosticCard
+                  label="Renderer"
+                  value={snapshot.renderer ?? "Unavailable"}
+                />
+                <DiagnosticCard
+                  label="WebGL"
+                  value={snapshot.webglLoose ? "Available" : "Unavailable"}
+                />
                 <DiagnosticCard
                   label="WebGL strict"
                   value={snapshot.webglStrict ? "Passed" : "Failed"}
@@ -82,19 +92,23 @@ export function GlobeSupportReport() {
                 />
                 <DiagnosticCard
                   label="Public renderer"
-                  value={snapshot.kind === "fallback-required" ? "Fallback required" : "Three.js globe"}
+                  value={
+                    snapshot.kind === "fallback-required"
+                      ? "Fallback required"
+                      : "Three.js globe"
+                  }
                 />
                 <DiagnosticCard
                   label="Cesium diagnostics"
                   value={
                     snapshot.kind === "cesium-supported"
                       ? "Cesium-supported"
-                      : snapshot.cesiumReason ?? "Unavailable"
+                      : (snapshot.cesiumReason ?? "Unavailable")
                   }
                 />
               </div>
 
-              <div className="rounded-[24px] border border-white/10 bg-black/20 p-5">
+              <div className="min-w-0 break-words rounded-[24px] border border-white/10 bg-black/20 p-5">
                 <p className="text-[11px] uppercase tracking-[0.28em] text-[var(--foreground-soft)]">
                   User agent
                 </p>
@@ -104,7 +118,9 @@ export function GlobeSupportReport() {
               </div>
             </div>
           ) : (
-            <div className="text-sm text-[var(--foreground-muted)]">Collecting browser diagnostics...</div>
+            <div className="text-sm text-[var(--foreground-muted)]">
+              Collecting browser diagnostics...
+            </div>
           )}
         </div>
       </div>
@@ -114,8 +130,10 @@ export function GlobeSupportReport() {
 
 function DiagnosticCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[24px] border border-white/10 bg-black/20 p-5">
-      <p className="text-[11px] uppercase tracking-[0.28em] text-[var(--foreground-soft)]">{label}</p>
+    <div className="min-w-0 break-words rounded-[24px] border border-white/10 bg-black/20 p-5">
+      <p className="text-[11px] uppercase tracking-[0.28em] text-[var(--foreground-soft)]">
+        {label}
+      </p>
       <p className="mt-3 text-lg text-white">{value}</p>
     </div>
   );

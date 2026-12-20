@@ -71,6 +71,11 @@
 .atlas-app .search-results {
   max-height: min(65dvh, 565px);
 }
+@media (max-width: 1319px) {
+  .atlas-app .atlas-header nav.atlas-tabs button.air-tab {
+    display: none;
+  }
+}
 @media (min-width: 800px) {
   .atlas-app .atlas-header {
     height: var(--head);

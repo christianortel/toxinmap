@@ -1,102 +1,89 @@
-import { EditorialContentBlock } from "@/components/editorial-content-block";
+import Link from "next/link";
 import { MethodologyAccordion } from "@/components/methodology-accordion";
 import { SectionIntro } from "@/components/section-intro";
-import { methodologyNarrativeBlocks, warningCategories } from "@/data/mock/methodology";
-
+export const metadata = {
+  title: "Methodology",
+  description:
+    "How ToxinMap reads facility reports, matches river routes and estimates wind paths. Understand what the data can tell you about a location.",
+  alternates: { canonical: "/methodology" },
+};
+const topics = [
+  [
+    "Reported releases",
+    "What did a facility report?",
+    "The globe uses EPA Toxics Release Inventory reports. At a site, select a chemical and compare the amounts reported to air, water and land. The air figure combines stack and fugitive releases. County totals group reports by year.",
+    "Annual pounds describe a mass. They cannot tell you the concentration at your home, when a release happened or the dose anyone received.",
+    "Inspect a refinery report",
+    "/?facility=70805XXNBT4050S&substance=benzene",
+  ],
+  [
+    "Outdoor air",
+    "What did a monitor measure?",
+    "For selected pollutants, ToxinMap displays 2024 arithmetic means from EPA AirData. Check the pollutant, units and averaging method. The selection includes complete, certified records or records where certification was unnecessary, with events included.",
+    "A site average can hide short peaks. A monitor records conditions at its location and cannot identify which facility contributed to a reading.",
+    "Compare air monitors",
+    "/?air=1",
+  ],
+  [
+    "Wind paths",
+    "Could the wind blow this way?",
+    "Set the direction the wind comes from and its speed, or request an hourly National Weather Service forecast. The map moves a hypothetical parcel from each source using wind at one forecast grid point for the area. A change in direction can bend the line.",
+    "This scenario omits stack height, terrain, mixing and chemical breakdown. It cannot reconstruct winds during the reporting year or predict concentrations. The distance filter only checks how close a line comes to your point.",
+    "Try wind in Pittsburgh",
+    "/?example=pittsburgh&flow=air",
+  ],
+  [
+    "River routes",
+    "What lies downstream?",
+    "ToxinMap compares receiving water names in EPA TRI Basic Plus reports with USGS flowlines. It matches the nearest line with the same standardized name within three miles, then follows one downstream branch for up to 100 river miles.",
+    "The start is approximate. Routes omit tides, other branches, dilution and travel time. The map cannot identify a drinking water intake or establish that a particular discharge reaches a tap.",
+    "Follow Pittsburgh’s rivers",
+    "/?example=pittsburgh&flow=water",
+  ],
+];
 export default function MethodologyPage() {
   return (
     <div className="page-shell py-10 md:py-14">
       <SectionIntro
         eyebrow="Methodology"
-        title="How ToxinMap turns urgent questions into careful evidence."
-        body="The atlas begins with three questions: What is near this place? What documented or modeled pathways connect it? What changed over time? Reproductive-health research, environmental records, derived context, legal history, and editorial synthesis remain separate so overlap never masquerades as causation."
+        title="How to read the map"
+        body="Start with the type of record. A facility report, a sample and a possible route answer different questions. Check the date, location and unit before comparing two markers."
       />
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        {methodologyNarrativeBlocks.map((block) => (
-          <EditorialContentBlock
-            key={block.title}
-            eyebrow={block.eyebrow}
-            title={block.title}
-            body={block.body}
-          />
+      <div className="grid gap-5 lg:grid-cols-2">
+        {topics.map(([kind, title, body, limit, label, href]) => (
+          <section
+            key={kind}
+            className="surface-panel flex flex-col items-start p-6 md:p-8"
+          >
+            <p className="eyebrow mb-3">{kind}</p>
+            <h2 className="text-2xl text-white">{title}</h2>
+            <p className="body-md mt-3 mb-4">{body}</p>
+            <p className="body-sm mb-6 border-l-2 border-orange-300/40 pl-4">
+              {limit}
+            </p>
+            <Link className="guide-action mt-auto" href={href} prefetch={false}>
+              {label}
+            </Link>
+          </section>
         ))}
       </div>
-
-      <div className="mt-10">
+      <section className="mt-10">
+        <h2 className="mb-4 text-3xl text-white">Types of evidence</h2>
+        <p className="body-md mb-5 max-w-3xl">
+          Nearby records use straight-line distance to the chosen point. The
+          advanced explorer also includes broader indicators such as facility
+          density. The “direct measurement” category also includes official
+          reports. These can contain estimated releases. For measured air or
+          water concentrations, look for monitoring or sampling records.
+        </p>
         <MethodologyAccordion />
-      </div>
-
-      <section className="mt-10 grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <div className="surface-panel p-6 md:p-8">
-          <p className="eyebrow mb-4">How to read overlap</p>
-          <h3 className="font-serif text-3xl tracking-[-0.05em] text-white">
-            Overlap is a lead, not a verdict.
-          </h3>
-          <div className="mt-5 space-y-4">
-            <p className="body-md">
-              A dense area on the globe can mean that multiple public systems point at the same
-              geography. It does not mean the product has established dose, mechanism, or
-              causation.
-            </p>
-            <p className="body-md">
-              A sparse area can reflect sparse monitoring, fragmented research coverage, or
-              unresolved institutional blind spots. It should not be mistaken for a clean
-              environment.
-            </p>
-          </div>
-        </div>
-
-        <div className="surface-panel p-6 md:p-8">
-          <p className="eyebrow mb-4">Interpretation guardrails</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="surface-panel-soft p-4">
-              <p className="text-sm text-white">Modeled air-toxics layers are screens.</p>
-              <p className="mt-2 body-sm">
-                They can help prioritize scrutiny, but they are not the same as direct personal
-                exposure measurements.
-              </p>
-            </div>
-            <div className="surface-panel-soft p-4">
-              <p className="text-sm text-white">PFAS site maps are still incomplete.</p>
-              <p className="mt-2 body-sm">
-                Documented sites matter, but their absence does not prove absence of concern.
-              </p>
-            </div>
-            <div className="surface-panel-soft p-4">
-              <p className="text-sm text-white">Wastewater context is pathway context.</p>
-              <p className="mt-2 body-sm">
-                Wastewater and discharge layers help show plausible routes, not guaranteed health
-                outcomes.
-              </p>
-            </div>
-            <div className="surface-panel-soft p-4">
-              <p className="text-sm text-white">Regulation can lag emerging science.</p>
-              <p className="mt-2 body-sm">
-                The map is designed to show that mismatch without filling the gap with false
-                certainty.
-              </p>
-            </div>
-            <div className="surface-panel-soft p-4 sm:col-span-2">
-              <p className="text-sm text-white">Not a local reproductive-health meter.</p>
-              <p className="mt-2 body-sm">
-                Reproductive evidence may summarize study-backed population trends only at the
-                geography actually studied. The current view-derived context layer does not
-                estimate local sperm concentration, ovarian reserve, infertility, or an
-                individual&apos;s reproductive health. Demographic fertility rates are not
-                biological measures.
-              </p>
-            </div>
-          </div>
-        </div>
       </section>
-
       <section className="mt-10">
         <SectionIntro
           headingLevel={2}
-          eyebrow="Reproductive evidence vocabulary"
-          title="Four measures that must never be collapsed into one fertility score."
-          body="ToxinMap uses the source's exact outcome, population, geography, period, method, and uncertainty. Broader estimates remain broad, and study observations remain tied to the people actually studied."
+          eyebrow="Reproductive health"
+          title="Four measures with different meanings"
+          body="Check who took part, where they lived and what researchers measured. National estimates cannot tell you the reproductive health of a neighborhood."
         />
         <div className="grid gap-4 md:grid-cols-2">
           <div className="surface-panel-soft p-5">
@@ -105,9 +92,9 @@ export default function MethodologyPage() {
               Semen measures
             </h3>
             <p className="mt-3 body-sm">
-              Sperm concentration, total sperm count, and motility are distinct study measures.
-              A global meta-analysis can describe included study samples; it cannot be converted
-              into an unsupported city or neighborhood heatmap.
+              Sperm concentration, total sperm count, and motility are distinct
+              study measures. A global review describes the study samples it
+              covers. It cannot estimate local sperm counts.
             </p>
             <a
               className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
@@ -124,9 +111,10 @@ export default function MethodologyPage() {
               Ovarian reserve
             </h3>
             <p className="mt-3 body-sm">
-              Anti-Mullerian hormone and antral follicle count can help characterize ovarian
-              reserve in defined settings. They are not a regional &quot;egg production&quot;
-              measure and do not independently predict an individual&apos;s reproductive outcome.
+              Anti-Müllerian hormone and antral follicle count can help
+              characterize ovarian reserve in defined settings. They are not a
+              regional &quot;egg production&quot; measure and do not
+              independently predict an individual&apos;s reproductive outcome.
             </p>
             <a
               className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
@@ -143,17 +131,17 @@ export default function MethodologyPage() {
               Infertility prevalence
             </h3>
             <p className="mt-3 body-sm">
-              Infertility prevalence is a population estimate with male, female, combined, and
-              unexplained factors. It is not a measurement of sperm count, ovarian reserve, or
-              environmental exposure.
+              Infertility prevalence is a population estimate with male, female,
+              combined, and unexplained factors. It is not a measurement of
+              sperm count, ovarian reserve, or environmental exposure.
             </p>
             <a
               className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
-              href="https://www.who.int/publications/i/item/978920068315"
+              href="https://www.who.int/news-room/fact-sheets/detail/infertility"
               target="_blank"
               rel="noreferrer"
             >
-              Review the WHO prevalence estimates
+              Read the WHO fact sheet
             </a>
           </div>
           <div className="surface-panel-soft p-5">
@@ -162,9 +150,10 @@ export default function MethodologyPage() {
               Total fertility rate
             </h3>
             <p className="mt-3 body-sm">
-              Total fertility rate means births per woman. It is shaped by social, economic,
-              behavioral, and policy conditions and is never presented as biological fertility,
-              infertility, semen quality, or ovarian reserve.
+              Total fertility rate means births per woman. It is shaped by
+              social, economic, behavioral, and policy conditions and is never
+              presented as biological fertility, infertility, semen quality, or
+              ovarian reserve.
             </p>
             <a
               className="mt-4 inline-flex text-sm text-[var(--foreground-muted)] underline decoration-white/20 underline-offset-4 hover:text-white"
@@ -177,63 +166,13 @@ export default function MethodologyPage() {
           </div>
         </div>
       </section>
-
-      <section className="mt-10">
-        <SectionIntro
-          headingLevel={2}
-          eyebrow="Layer groups"
-          title="Every group carries a different burden of proof."
-          body="The map uses group framing to keep official registries, emerging research context, wildlife warning, reproductive context, and legal pressure legible without pretending they mean the same thing."
-        />
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-          {warningCategories.map((category) => (
-            <div key={category.key} className="surface-panel-soft p-5">
-              <p className="eyebrow mb-3" style={{ color: category.accent }}>
-                {category.title}
-              </p>
-              <p className="body-sm">{category.summary}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <div className="mt-10 surface-panel p-6 md:p-8">
-        <p className="eyebrow mb-4">What users should not infer</p>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="surface-panel-soft p-4">
-            <p className="text-sm text-white">Not a direct personal exposure meter</p>
-            <p className="mt-2 body-sm">
-              The map does not claim to know each person&apos;s dose, body burden, or medical risk.
-            </p>
-          </div>
-          <div className="surface-panel-soft p-4">
-            <p className="text-sm text-white">Not a synthetic reproductive-outcome map</p>
-            <p className="mt-2 body-sm">
-              Environmental overlap is never converted into invented local semen, ovarian-reserve,
-              infertility, cancer, or reproductive-risk values.
-            </p>
-          </div>
-          <div className="surface-panel-soft p-4">
-            <p className="text-sm text-white">Not a clean nationwide microplastics map</p>
-            <p className="mt-2 body-sm">
-              Plastic-associated chemicals remain literature-backed context, not a falsely precise
-              household-scale layer.
-            </p>
-          </div>
-          <div className="surface-panel-soft p-4">
-            <p className="text-sm text-white">Not a causal engine</p>
-            <p className="mt-2 body-sm">
-              The map is designed to support careful scrutiny, not to automate causation claims.
-            </p>
-          </div>
-          <div className="surface-panel-soft p-4">
-            <p className="text-sm text-white">Not a complete monitoring inventory</p>
-            <p className="mt-2 body-sm">
-              Missingness and uneven public coverage remain part of the product logic and stay
-              visible as real sources are added.
-            </p>
-          </div>
-        </div>
+      <div className="mt-8 flex flex-wrap gap-6">
+        <Link className="guide-link" href="/sources">
+          Browse primary sources
+        </Link>
+        <Link className="guide-link" href="/coverage">
+          Check coverage
+        </Link>
       </div>
     </div>
   );

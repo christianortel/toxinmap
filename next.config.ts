@@ -8,9 +8,9 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://tile.openstreetmap.org https://api.maptiler.com",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://api.maptiler.com https://basemap.nationalmap.gov",
   "font-src 'self' data:",
-  "connect-src 'self' https://tile.openstreetmap.org https://nominatim.openstreetmap.org https://api.maptiler.com https://basemap.nationalmap.gov",
+  "connect-src 'self' https://tile.openstreetmap.org https://nominatim.openstreetmap.org https://api.maptiler.com https://basemap.nationalmap.gov https://api.weather.gov",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -21,16 +21,32 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  outputFileTracingRoot: process.cwd(),
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "toxinmap\\.com" }],
+        destination: "https://www.toxinmap.com/:path*",
+        permanent: true,
+      },
+    ];
+  },
   poweredByHeader: false,
   env: {
     NEXT_PUBLIC_CESIUM_BASE_URL:
       process.env.NEXT_PUBLIC_CESIUM_BASE_URL ?? "/cesium",
   },
   typescript: {
-    ignoreBuildErrors: process.env.TOXINMAP_SKIP_NEXT_BUILD_TYPECHECK === "true",
+    ignoreBuildErrors:
+      process.env.TOXINMAP_SKIP_NEXT_BUILD_TYPECHECK === "true",
   },
   outputFileTracingExcludes: {
-    "/*": ["./.local/**/*", "./scripts/etl/cleaned/**/*"],
+    "/*": [
+      "./.local/**/*",
+      "./scripts/etl/cleaned/**/*",
+      "./public/data/snapshot/**/*",
+    ],
     "/api/e2e/browser-result": ["./.local/**/*"],
     "/api/map-entities": ["./.local/**/*"],
   },

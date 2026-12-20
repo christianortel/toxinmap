@@ -2,9 +2,10 @@ import type { MetadataRoute } from "next";
 import { mockCaseStudies } from "@/data/mock/case-studies";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.toxinmap.com";
+  const baseUrl = "https://www.toxinmap.com";
   const staticRoutes = [
     "",
+    "/explore",
     "/coverage",
     "/sources",
     "/methodology",

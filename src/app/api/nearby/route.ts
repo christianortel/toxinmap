@@ -1,19 +1,26 @@
-import { NextResponse } from "next/server";
+import { privateJson, privateQuery } from "@/lib/data/private-query";
 import { parseNearbyQuery } from "@/lib/data/query-params";
 import { getNearbyEntities } from "@/lib/data/repository";
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
+  return nearby(new URL(request.url).searchParams);
+}
+
+export async function POST(request: Request) {
+  return privateQuery(request, nearby);
+}
+
+async function nearby(searchParams: URLSearchParams) {
   const query = parseNearbyQuery(searchParams);
 
   if (!query) {
-    return NextResponse.json({ error: "Invalid nearby query" }, { status: 400 });
+    return privateJson({ error: "Invalid nearby query" }, 400);
   }
 
-  return NextResponse.json(
+  return privateJson(
     await getNearbyEntities({
       ...query,
-      label: searchParams.get("label")?.trim() || undefined,
+      label: searchParams.get("label")?.trim().slice(0, 300) || undefined,
     }),
   );
 }

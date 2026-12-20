@@ -1,13 +1,13 @@
 import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.toxinmap.com";
+  const baseUrl = "https://www.toxinmap.com";
 
   return {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/api/", "/debug/"],
+      disallow: ["/api/", "/globe-debug", "/globe-support"],
     },
     sitemap: `${baseUrl}/sitemap.xml`,
   };

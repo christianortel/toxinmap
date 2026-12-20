@@ -1,6 +1,11 @@
 import { Atlas } from "@/components/atlas/atlas";
 import { redirect } from "next/navigation";
 
+export const metadata = {
+  description:
+    "Find nearby facilities, see chemicals reported to EPA, compare outdoor air measurements and trace possible wind and river paths across the United States.",
+};
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -30,6 +35,10 @@ export default async function HomePage({
   }
   return (
     <Atlas
+      initialAir={query.air === "1"}
+      initialPollutant={
+        typeof query.pollutant === "string" ? query.pollutant : undefined
+      }
       initialExample={
         query.example === "pittsburgh"
           ? query.flow === "water"

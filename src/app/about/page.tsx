@@ -1,52 +1,82 @@
-import { EditorialContentBlock } from "@/components/editorial-content-block";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { SectionIntro } from "@/components/section-intro";
-import { editorialBlocks } from "@/content/mock-data";
-
+export const metadata = {
+  title: "About ToxinMap",
+  description:
+    "Learn how to investigate nearby releases, compare measurements and explore environmental studies with ToxinMap.",
+  alternates: { canonical: "/about" },
+};
+const steps = [
+  [
+    "Start with a place",
+    "Find a city or ZIP code, or use your location. Adjust the radius to see which facilities reported releases nearby. Open a facility for its chemical breakdown.",
+    "Find nearby records",
+    "/?nearby=1",
+  ],
+  [
+    "Follow a chemical",
+    "Choose a chemical to compare facilities. Check where it went, how much was reported and which effects researchers have studied in people or wildlife.",
+    "Explore benzene",
+    "/?compound=benzene",
+  ],
+  [
+    "Test a possible route",
+    "Try two wind directions or follow a river downstream. A line passing near a home is a reason to check local measurements. It cannot tell you what reached that home.",
+    "Trace a river",
+    "/?example=pittsburgh&flow=water",
+  ],
+  [
+    "Look for measurements",
+    "Compare annual reports with outdoor air measurements or individual water samples. Match the chemical, year and units before drawing conclusions.",
+    "Find an air monitor",
+    "/?air=1",
+  ],
+];
 export default function AboutPage() {
   return (
     <div className="page-shell py-10 md:py-14">
       <SectionIntro
-        eyebrow="About"
-        title="Make the systems around us visible—without turning proximity into proof."
-        body="Today, ToxinMap connects U.S. environmental and accountability records with carefully labeled reproductive-health literature context. It is being built toward first-class reproductive observations and verified global context so people can ask what is nearby, what may move through air and water, what changed over time, and where evidence remains incomplete."
+        eyebrow="About ToxinMap"
+        title="What’s in the environment near you?"
+        body="ToxinMap brings public records about industrial releases, air, water and wildlife onto one globe. Start with a place you know, then follow the evidence back to the agency or research team that collected it."
       />
-      <div className="mb-8 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <div className="surface-panel p-6 md:p-8">
-          <p className="eyebrow mb-4">Why this project exists</p>
-          <p className="body-md">
-            Environmental concern rarely arrives as one coherent story. A facility report may sit
-            in one database, a water detection in another, a legal action years later, and a
-            reproductive-health study at a much broader geography. Communities are often left to
-            assemble those fragments themselves.
-          </p>
-          <p className="mt-4 body-md">
-            ToxinMap connects the fragments while preserving their differences. It treats
-            reproductive decline, cancer history, ecological warning, and industrial burden as
-            urgent questions to investigate—not conclusions that a map can make.
-          </p>
-        </div>
-        <div className="surface-panel-soft p-6">
-          <p className="eyebrow mb-4">Core caution</p>
-          <p className="font-serif text-3xl tracking-[-0.05em] text-white">
-            A map can reveal overlap, sequence, and gaps. It cannot establish a person&apos;s
-            exposure or what caused a health outcome.
-          </p>
-          <p className="mt-4 body-sm">
-            Every relevant surface distinguishes direct measurement, proxy, screening signal,
-            literature evidence, and editorial case study.
-          </p>
-        </div>
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        {editorialBlocks.map((block) => (
-          <EditorialContentBlock
-            key={block.title}
-            eyebrow={block.eyebrow}
-            title={block.title}
-            body={block.body}
-          />
+      <ol className="grid gap-5 md:grid-cols-2">
+        {steps.map(([title, body, label, href], index) => (
+          <li
+            key={href}
+            className="surface-panel flex flex-col items-start p-6 md:p-8"
+          >
+            <p className="eyebrow mb-3">0{index + 1}</p>
+            <h2 className="text-2xl text-white">{title}</h2>
+            <p className="body-md mt-3 mb-6">{body}</p>
+            <Link prefetch={false} href={href} className="guide-action mt-auto">
+              {label}
+              <ArrowRight size={16} />
+            </Link>
+          </li>
         ))}
-      </div>
+      </ol>
+      <section className="mt-10 max-w-3xl">
+        <h2 className="mb-3 text-3xl text-white">Where the map has gaps</h2>
+        <p className="body-md">
+          The globe focuses on U.S. records. Some chemicals have no nearby
+          monitoring, and many facilities fall outside federal reporting
+          requirements. The latest release reports here cover 2024. An empty
+          area cannot establish that the air or water is safe.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-5">
+          <Link href="/coverage" className="guide-link">
+            Check coverage
+          </Link>
+          <Link href="/methodology" className="guide-link">
+            How to read the map
+          </Link>
+          <Link href="/case-studies" className="guide-link">
+            Read case studies
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

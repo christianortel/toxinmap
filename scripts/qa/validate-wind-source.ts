@@ -71,6 +71,42 @@ async function verify() {
     (await route()).headers.get("Cache-Control") ?? "",
     /max-age=10,/,
   );
+  // A bare proxy error must stay local. Only an explicit retry hint permits
+  // the browser to query NWS with the rounded location.
+  const failedCalls: string[] = [];
+  globalThis.fetch = async (url) => {
+    failedCalls.push(String(url));
+    return new Response(null, { status: 503 });
+  };
+  await assert.rejects(loadWind(example), /unavailable/);
+  assert.deepEqual(failedCalls, [endpoint]);
+  const failure = await route();
+  assert.equal(failure.headers.get("X-Wind-Diagnostic"), "point-http-503");
+  assert.equal(failure.headers.get("X-Wind-Fallback"), "nws");
+  const direct = stub(grid);
+  const retry = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url) === endpoint) return failure;
+    assert.equal(options?.credentials, "omit");
+    assert.equal(options?.referrerPolicy, "no-referrer");
+    assert.equal(options?.redirect, "error");
+    assert.equal(new Headers(options?.headers).has("User-Agent"), false);
+    assert(options?.signal);
+    return retry(url, options);
+  };
+  assert.deepEqual(await loadWind(example), forecast);
+  assert.deepEqual(direct, [
+    "https://api.weather.gov/points/39.8,-75.2",
+    "https://api.weather.gov/gridpoints/PHI/50,72",
+  ]);
+  const abort = new AbortController();
+  globalThis.fetch = async (url, options) => {
+    if (String(url) === endpoint) return failure;
+    abort.abort();
+    options?.signal?.throwIfAborted();
+    return retry(url, options);
+  };
+  await assert.rejects(loadWind(example, abort.signal), { name: "AbortError" });
   for (const invalid of [
     { ...grid, updateTime: time(-25) },
     { ...grid, windSpeed: { ...grid.windSpeed, uom: "unexpected" } },
@@ -120,4 +156,30 @@ if (process.argv.includes("--live")) {
     wind.updatedAt,
     wind.hours[0],
   );
+  try {
+    globalThis.fetch = async (url, init) => {
+      if (String(url).startsWith("/api/wind")) {
+        return new Response(null, {
+          status: 503,
+          headers: { "X-Wind-Fallback": "nws" },
+        });
+      }
+      const headers = new Headers(init?.headers);
+      headers.set("Origin", "https://www.toxinmap.com");
+      const res = await original(url, { ...init, headers });
+      assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
+      return res;
+    };
+    const retry = await loadWind({ lat: 40.401, lng: -80.001 });
+    assert.equal(retry.hours.length, 24);
+    console.log(
+      "Direct NWS retry and CORS",
+      retry.lat,
+      retry.lng,
+      retry.updatedAt,
+      retry.hours[0],
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
 }

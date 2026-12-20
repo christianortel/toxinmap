@@ -30,10 +30,19 @@ Use Layers to add historical water samples, permits and wildlife studies. They r
 Hover a point to preview it, click for sources or click between markers for
 a radius search. A selected record has a shareable URL, for example
 [the Connecticut green frog study](http://127.0.0.1:3000/?record=connecticut-green-frogs).
-The [advanced explorer](http://127.0.0.1:3000/explore) retains the existing
-database-backed facilities, legal records, filters and timeline. Use the
-managed `npm run local:up` workflow for that stack.
+### Compare measurements with reported releases
 
+Open [Air monitors](https://www.toxinmap.com/?air=1) or choose the air monitor tab in any radius search. Filter the 1,925 stations by place, AQS identifier and pollutant. Each of the 5,712 annual summaries includes the unit, averaging method, observation count and instrument number. Select a station to find facilities within a chosen distance. A nearby facility's reported mass and a station's outdoor concentration have different units and cannot establish source attribution.
+
+The 2024 layer uses 26 parameters from the [EPA AirData annual summary by monitor](https://aqs.epa.gov/aqsweb/airdata/download_files.html). It keeps complete, certified or certification-exempt series with events included or no events. It selects one standard per parameter and one monitor per site and parameter, favoring the most observations. Place `annual_conc_by_monitor_2024.zip` in `.local/airdata` and run `python scripts/etl/build_air_monitors.py --check` to compare against the published file. Omit the flag to regenerate it.
+
+The [advanced explorer](https://www.toxinmap.com/explore) uses a [public snapshot](docs/SNAPSHOT.md) with 299,641 indexed records when no database is configured. Use the managed `npm run local:up` workflow for the database-backed stack. National views show a selection and dense local searches explain when results are limited.
+
+### Verify a release
+
+The Cloudflare build uses `npx opennextjs-cloudflare build` in a clean checkout. Run `npm run qa:validate-release-artifact` and `npx wrangler deploy --dry-run` before uploading a preview. Both custom domains point to the same worker. The canonical address is https://www.toxinmap.com.
+
+- Point `SMOKE_BASE_URL` at the preview or public host. Run `npm run qa:pages` for every route at desktop and two phone widths, `npm run qa:smoke` for web and API checks and `npm run qa:air` for station measurements and nearby reports.
 - Run `npm run qa:atlas` against a running instance to test desktop and touch interactions.
 - Run `npm run qa:facilities` for the ZIP, GPS, site profile, chemical amounts, shared-coordinate, mobile and direct-link checks.
 - Run `npm run qa:transport` for offline trajectory and data checks. Run `npm run qa:paths` against the local app for desktop and phone interactions. The latter supplies a fixed forecast for repeatable timing and error tests.

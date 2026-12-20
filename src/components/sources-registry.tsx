@@ -1,201 +1,214 @@
 "use client";
+import { useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { mockSources } from "@/data/mock/sources";
 
-import { useMemo } from "react";
-import { ExternalLink } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import {
-  getCompletenessLabels,
-  geographicLevelLabels,
-  updateCadenceLabels,
-} from "@/lib/data/evidence";
-import {
-  sourceImplementationRoleDescriptions,
-  sourceImplementationRoleLabels,
-  getSourceLayerGroupSummary,
-  getSourcesGroupedByTier,
-  sourceTypeDescriptions,
-} from "@/lib/data/source-registry";
-import { fetchJson } from "@/lib/api";
-import { ErrorState } from "@/components/error-state";
-import { LoadingSkeleton } from "@/components/loading-skeleton";
-import { SourceBadge } from "@/components/source-badge";
-import { Badge } from "@/components/ui/badge";
-import type { SourceRegistryEntry } from "@/types/sources";
-
+type Source = { group: string; name: string; description: string; url: string };
+const official: Source[] = [
+  {
+    group: "Globe",
+    name: "EPA Toxics Release Inventory (TRI)",
+    description:
+      "Annual facility reports for releases to air, water and land. Includes reported estimates and disposal.",
+    url: "https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-calendar-years-1987-present",
+  },
+  {
+    group: "Globe",
+    name: "EPA AirData",
+    description:
+      "Outdoor monitoring stations and annual summaries for selected pollutants, including fine particles, ozone and benzene. Look for the annual concentrations by monitor file.",
+    url: "https://aqs.epa.gov/aqsweb/airdata/download_files.html",
+  },
+  {
+    group: "Globe",
+    name: "USGS PFAS in tap water",
+    description:
+      "Results from selected public and private drinking water supplies. Individual samples cannot describe every tap in an area.",
+    url: "https://www.usgs.gov/tools/pfas-us-tapwater-interactive-dashboard",
+  },
+  {
+    group: "Globe",
+    name: "USGS Great Lakes tributary samples",
+    description:
+      "Pharmaceuticals, pesticides and other wastewater indicators in stream and sediment samples collected in 2019.",
+    url: "https://www.usgs.gov/data/pesticides-pharmaceuticals-and-wastewater-indicator-compounds-water-and-bottom-sediment",
+  },
+  {
+    group: "Globe",
+    name: "EPA wastewater permits (NPDES)",
+    description:
+      "Permit and discharge records. Check reported dates and units before comparing different facilities.",
+    url: "https://echo.epa.gov/tools/data-downloads",
+  },
+  {
+    group: "Globe",
+    name: "EPA ECOTOX",
+    description:
+      "Research on chemical effects in aquatic and terrestrial organisms. Check the species, dose, endpoint and duration of each experiment.",
+    url: "https://www.epa.gov/comptox-tools/ecotoxicology-ecotox-knowledgebase-resource-hub",
+  },
+  {
+    group: "Wind and rivers",
+    name: "National Weather Service",
+    description:
+      "Hourly forecast wind speed and direction for an area. The forecast describes weather conditions and cannot identify pollutants in the air.",
+    url: "https://www.weather.gov/documentation/services-web-api",
+  },
+  {
+    group: "Wind and rivers",
+    name: "EPA TRI Basic Plus",
+    description:
+      "Names of receiving waters reported by facilities. ToxinMap uses these names to find nearby streams and rivers.",
+    url: "https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-plus-data-files-calendar-years-1987-present",
+  },
+  {
+    group: "Wind and rivers",
+    name: "USGS river flowlines",
+    description:
+      "Connected stream segments used to trace a possible downstream route. Real flow can vary with tides, diversions and weather.",
+    url: "https://doi.org/10.5066/P13IRYTB",
+  },
+  {
+    group: "Globe",
+    name: "U.S. Census Gazetteer",
+    description:
+      "Reference points for geographic areas. A place or ZIP code search gives an approximate location.",
+    url: "https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html",
+  },
+  {
+    group: "Further reading",
+    name: "EPA guide to interpreting TRI",
+    description:
+      "How to interpret a reported release when asking about potential health risks, exposure and toxicity.",
+    url: "https://www.epa.gov/toxics-release-inventory-tri-program/tri-and-estimating-potential-risk",
+  },
+];
+const explorer: Record<string, string> = {
+  "epa-frs":
+    "Registry identifiers and addresses help match the same industrial facility across public records.",
+  "epa-echo":
+    "Search for inspections, compliance records and enforcement history. Check dates for each action.",
+  "epa-sems":
+    "Federal Superfund sites and cleanup activity. The status of a cleanup can change.",
+  "egrid-eia":
+    "Electricity generation and plant characteristics. A plant location cannot establish neighborhood air quality.",
+  "atsdr-pfas-sites":
+    "Community investigations of PFAS. A missing entry may mean the site has yet to be studied.",
+};
+const reading: Record<string, string> = {
+  "literature-sentinel":
+    "Fish monitoring and wildlife research in the Great Lakes. Compare findings for the same species and season.",
+  "propublica-toxmap":
+    "An independent investigation of modeled air pollution from industrial sites.",
+  "cdc-ephtracking":
+    "Community health indicators and environmental tracking resources.",
+  "world-bank-fertility":
+    "Country-level demographic statistics for births per woman.",
+  "who-infertility":
+    "Population estimates of infertility and an explanation of factors that can affect it.",
+  "ewg-pfas-map":
+    "An independent compilation of PFAS detections and sites of concern.",
+  "plastic-health-map-paper":
+    "A systematic review of available evidence about plastic-associated chemicals and human health.",
+  hydrosheds: "Global maps of river networks, catchments and drainage basins.",
+  "wri-gppd":
+    "International power plant locations for comparison beyond the U.S. map.",
+};
+const directory = official.concat(
+  mockSources.flatMap(({ id, name, externalUrl }) => {
+    const description = explorer[id] || reading[id];
+    if (!description) return [];
+    return [
+      {
+        group: explorer[id] ? "Advanced explorer" : "Further reading",
+        name,
+        description,
+        url: externalUrl,
+      },
+    ];
+  }),
+);
+const groups = ["All sources", ...new Set(directory.map((item) => item.group))];
 export function SourcesRegistry() {
-  const { data, error, isLoading } = useQuery({
-    queryKey: ["sources"],
-    queryFn: ({ signal }) =>
-      fetchJson<SourceRegistryEntry[]>("/api/sources", { signal }),
-  });
-
-  const groupedSources = useMemo(() => getSourcesGroupedByTier(data ?? []), [data]);
-
-  if (isLoading) {
-    return <LoadingSkeleton lines={8} />;
-  }
-
-  if (error) {
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState(groups[0]);
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const sources = directory.filter((item) => {
+    const haystack = [item.name, item.description, item.group]
+      .join(" ")
+      .toLowerCase();
     return (
-      <ErrorState
-        title="Source registry unavailable"
-        body="The source registry could not be reached. Check the application connection and try again."
-      />
+      (group === groups[0] || item.group === group) &&
+      terms.every((term) => haystack.includes(term))
     );
-  }
-
+  });
   return (
-    <div className="space-y-6">
-      {groupedSources.map((group) => (
-        <section key={group.tier} className="surface-panel overflow-hidden">
-          <div className="border-b border-white/10 px-6 py-5 md:px-8">
-            <p className="eyebrow mb-3">{group.tier}</p>
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <div>
-                <h3 className="font-serif text-3xl tracking-[-0.05em] text-white">
-                  {group.title}
-                </h3>
-                <p className="mt-3 max-w-3xl body-sm">{group.description}</p>
-              </div>
-              <div className="surface-panel-soft p-4">
-                <p className="eyebrow mb-2">Tier framing</p>
-                <p className="body-sm">
-                  Sources in this section share the same implementation horizon and are designed to
-                  be replaceable without changing the surrounding UI contract.
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="divide-y divide-white/8">
-            {group.entries.map((record) => (
-              <article
-                key={record.id}
-                className="grid gap-5 px-6 py-6 md:px-8 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.95fr)_minmax(0,1.1fr)]"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <a
-                      href={record.externalUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 text-lg text-white transition hover:text-[var(--accent-water)]"
-                    >
-                      {record.name}
-                      <ExternalLink className="h-4 w-4" />
-                    </a>
-                    <SourceBadge type={record.sourceType} />
-                  </div>
-                  <p className="mt-3 body-sm">{record.description}</p>
-                  <p className="mt-3 text-sm text-[var(--foreground-soft)]">
-                    {sourceTypeDescriptions[record.sourceType]}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {getCompletenessLabels(record.completenessTags).map((label) => (
-                      <Badge key={label}>{label}</Badge>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-                  <div className="surface-panel-soft p-4">
-                    <p className="eyebrow mb-2">Coverage</p>
-                    <p className="text-sm text-white">{record.geographicScope}</p>
-                    <p className="mt-2 body-sm">
-                      {geographicLevelLabels[record.geographicLevel]} resolution,{" "}
-                      {record.spatialResolution.toLowerCase()}.
-                    </p>
-                  </div>
-                  <div className="surface-panel-soft p-4">
-                    <p className="eyebrow mb-2">Cadence</p>
-                    <p className="text-sm text-white">
-                      {updateCadenceLabels[record.updateCadence]}
-                    </p>
-                    <p className="mt-2 body-sm">
-                      Supports {getSourceLayerGroupSummary(record)} layers.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="surface-panel-soft p-4">
-                    <p className="eyebrow mb-2">Methodological use</p>
-                    <p className="body-sm">{record.methodologicalUse}</p>
-                  </div>
-                  {record.implementationRole ? (
-                    <div className="surface-panel-soft p-4">
-                      <p className="eyebrow mb-2">How toxinmap uses it</p>
-                      <p className="text-sm text-white">
-                        {sourceImplementationRoleLabels[record.implementationRole]}
-                      </p>
-                      <p className="mt-2 body-sm">
-                        {sourceImplementationRoleDescriptions[record.implementationRole]}
-                      </p>
-                      {record.mimicContributions?.length ? (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {record.mimicContributions.map((item) => (
-                            <Badge key={item}>{item}</Badge>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {record.originSite || record.upstreamDatasets?.length || record.downloadability ? (
-                    <div className="surface-panel-soft p-4">
-                      <p className="eyebrow mb-2">Acquisition path</p>
-                      <div className="space-y-2">
-                        {record.originSite ? (
-                          <p className="body-sm">
-                            Origin site: <span className="text-white">{record.originSite}</span>
-                          </p>
-                        ) : null}
-                        {record.upstreamDatasets?.length ? (
-                          <p className="body-sm">
-                            Upstream datasets:{" "}
-                            <span className="text-white">{record.upstreamDatasets.join(", ")}</span>
-                          </p>
-                        ) : null}
-                        {record.downloadability ? (
-                          <p className="body-sm">
-                            Downloadability: <span className="text-white">{record.downloadability}</span>
-                          </p>
-                        ) : null}
-                        {record.ingestionMethod ? (
-                          <p className="body-sm">
-                            Ingestion method: <span className="text-white">{record.ingestionMethod}</span>
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : null}
-                  <div className="surface-panel-soft p-4">
-                    <p className="eyebrow mb-2">Caveats</p>
-                    <div className="space-y-2">
-                      {record.caveats.map((caveat) => (
-                        <p key={caveat} className="body-sm">
-                          {caveat}
-                        </p>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="surface-panel-soft p-4">
-                    <p className="eyebrow mb-2">Confidence note</p>
-                    <p className="body-sm">{record.confidenceNote}</p>
-                    <p className="mt-3 text-xs uppercase tracking-[0.18em] text-[var(--foreground-soft)]">
-                      Source updated {record.sourceUpdatedAt}
-                    </p>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      ))}
-      {!groupedSources.length ? (
-        <ErrorState
-          title="No source records available"
-          body="The source registry returned an empty response."
+    <>
+      <div className="mb-3 flex flex-wrap gap-3">
+        <input
+          type="search"
+          className="min-w-0 grow rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-white placeholder:text-slate-400"
+          aria-label="Search sources"
+          placeholder="Search by agency or topic"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
         />
-      ) : null}
-    </div>
+        <select
+          className="min-h-12 w-full rounded-xl border border-white/20 bg-[#121c28] px-4 text-white sm:w-auto"
+          aria-label="Filter by source use"
+          value={group}
+          onChange={(e) => setGroup(e.target.value)}
+        >
+          {groups.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      </div>
+      <div className="mb-4 flex min-h-11 flex-wrap items-center justify-between gap-3">
+        <p className="body-sm" role="status">
+          {sources.length} of {directory.length} sources
+        </p>
+        {(query || group !== groups[0]) && (
+          <button
+            type="button"
+            className="guide-action"
+            onClick={() => {
+              setQuery("");
+              setGroup(groups[0]);
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+      {sources.length ? (
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {sources.map((item) => (
+            <li key={item.url} className="surface-panel p-6">
+              <p className="eyebrow mb-3">{item.group}</p>
+              <h2 className="text-xl leading-snug text-white">
+                <a
+                  href={item.url}
+                  className="flex min-h-11 items-start justify-between gap-3 hover:text-orange-200 hover:underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {item.name}
+                  <ArrowUpRight
+                    className="mt-1 shrink-0 text-orange-300"
+                    size={19}
+                  />
+                </a>
+              </h2>
+              <p className="body-sm mt-3">{item.description}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="body-md min-h-36">
+          No sources match. Try a broader term such as EPA, water or wildlife.
+        </p>
+      )}
+    </>
   );
 }

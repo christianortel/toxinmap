@@ -96,6 +96,7 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
   const selectedEntityId = useExplorerStore((state) => state.selectedEntityId);
   const isDrawerOpen = useExplorerStore((state) => state.isDrawerOpen);
   const nearbyFocus = useExplorerStore((state) => state.nearbyFocus);
+  const [privateLocation, setPrivateLocation] = useState(false);
   const cameraTarget = useExplorerStore((state) => state.cameraTarget);
   const resetCameraState = useExplorerStore((state) => state.resetCameraState);
   const replaceExplorerState = useExplorerStore((state) => state.replaceExplorerState);
@@ -246,8 +247,8 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
     queryKey: ["explorer", "search", deferredSearchQuery],
     queryFn: ({ signal }) =>
       fetchJson<ExplorerSearchResult[]>(
-        `/api/search?q=${encodeURIComponent(deferredSearchQuery.trim())}`,
-        { signal },
+        "/api/search",
+        { signal, method: "POST", body: new URLSearchParams({ q: deferredSearchQuery.trim() }) },
       ),
     staleTime: 60_000,
   });
@@ -259,7 +260,6 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
       lat: nearbyFocus.coordinates[1].toString(),
       lng: nearbyFocus.coordinates[0].toString(),
       radius: nearbyFocus.radiusMiles.toString(),
-      label: nearbyFocus.label,
       year: activeYear.toString(),
       groups: activeGroups.join(","),
       layers: activeLayerIds.join(","),
@@ -277,7 +277,13 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
     enabled: Boolean(nearbyQuery),
     queryKey: ["explorer", "nearby", nearbyQuery],
     queryFn: ({ signal }) =>
-      fetchJson<ExplorerNearbyResponse>(`/api/nearby?${nearbyQuery}`, { signal }),
+      fetchJson<ExplorerNearbyResponse>("/api/nearby", {
+        signal, method: "POST", body: new URLSearchParams(nearbyQuery ?? ""),
+      }),
+    select: (summary) => ({
+      ...summary,
+      center: { ...summary.center, label: nearbyFocus?.label ?? summary.center.label },
+    }),
   });
 
   const sourceCount = useMemo(() => {
@@ -411,9 +417,11 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
       activeYear,
       comparisonYear,
       activeFilterChips,
-      searchQuery,
-      nearbyFocus,
-      cameraTarget: {
+      // Preserve public map links without putting typed addresses or a
+      // device location in browser history, referrers or shared links.
+      searchQuery: privateLocation || !selectedEntityId || /[\d,#]/.test(searchQuery) ? "" : searchQuery,
+      nearbyFocus: privateLocation ? null : nearbyFocus,
+      cameraTarget: privateLocation ? null : {
         label: "Current map view",
         coordinates: cameraCenter,
         height: cameraHeight,
@@ -444,6 +452,7 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
     layerOpacities,
     nearbyFocus,
     pathname,
+    privateLocation,
     router,
     searchQuery,
     selectedEntityId,
@@ -578,9 +587,11 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
 
     try {
       const match = await fetchJson<ExplorerLocationMatch>(
-        `/api/geocode?q=${encodeURIComponent(query)}`,
+        "/api/geocode",
+        { method: "POST", body: new URLSearchParams({ q: query }) },
       );
 
+      setPrivateLocation(true);
       setSearchQuery(match.label);
       setNearbyFocus({
         label: match.label,
@@ -637,6 +648,7 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
         position.coords.latitude,
       ];
 
+      setPrivateLocation(true);
       setSearchQuery("Near you");
       setNearbyFocus({
         label: "Near you",
@@ -695,6 +707,7 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
   const focusCapeFear = useCallback((height: number, label: string) => {
     const capeFearCoordinates: [number, number] = [-78.88, 34.98];
     setSelectedEntityId(null);
+    setPrivateLocation(false);
     setNearbyFocus(null);
     setSearchQuery(label);
     setCameraView({
@@ -1110,6 +1123,7 @@ export function GlobeShellSupported({ initialHomeAtlas }: GlobeShellSupportedPro
             <div className="hidden md:block">
               <ViewerControlsShell
                 onHome={() => {
+                  setPrivateLocation(false);
                   resetCameraState();
                   resetExplorerFilters();
                   setSearchQuery("");

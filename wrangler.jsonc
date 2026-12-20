@@ -15,14 +15,18 @@
   // self-reference resolve. Keep this `name` === your Cloudflare Worker name.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "toxinmap",
+  "routes": [
+    { "pattern": "www.toxinmap.com", "custom_domain": true },
+    { "pattern": "toxinmap.com", "custom_domain": true },
+  ],
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-07-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
   },
   "observability": {
-    "enabled": true
-  }
+    "enabled": true,
+  },
 }

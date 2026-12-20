@@ -149,6 +149,7 @@ export function ReportingList({
   other,
   setOther,
   otherCount,
+  airCount,
   children,
   movePin,
   find,
@@ -174,8 +175,9 @@ export function ReportingList({
   limit: number;
   more: () => void;
   onSelect: (p: Pin) => void;
-  other: boolean;
-  setOther: (on: boolean) => void;
+  other: false | "records" | "air";
+  airCount: number;
+  setOther: (on: false | "records" | "air") => void;
   otherCount: number;
   children: ReactNode;
   movePin: () => void;
@@ -213,7 +215,11 @@ export function ReportingList({
     <>
       <div className="finder-kicker">
         <div className="eyebrow">
-          {other ? "Other records" : "EPA TRI · 2024"}
+          {other === "air"
+            ? "EPA AirData"
+            : other
+              ? "Other records"
+              : "EPA TRI · 2024"}
         </div>
         <button className="text-button" onClick={find}>
           Change location
@@ -259,7 +265,16 @@ export function ReportingList({
             <button onClick={() => setOther(false)} aria-pressed={!other}>
               Facilities
             </button>
-            <button onClick={() => setOther(true)} aria-pressed={other}>
+            <button
+              onClick={() => setOther("air")}
+              aria-pressed={other === "air"}
+            >
+              Air monitors ({airCount})
+            </button>
+            <button
+              onClick={() => setOther("records")}
+              aria-pressed={other === "records"}
+            >
               Other records ({otherCount})
             </button>
           </div>
@@ -267,11 +282,19 @@ export function ReportingList({
       )}
       {other && focus ? (
         <>
-          <p>
-            {otherCount} matching records within {radius} miles. Water samples,
-            permits and studies retain their original dates. Markers may be
-            approximate.
-          </p>
+          {other === "air" ? (
+            <p>
+              {airCount} air monitoring stations within {radius} miles. Select a
+              station for 2024 measurements. Distance alone cannot link a
+              reading to a facility.
+            </p>
+          ) : (
+            <p>
+              {otherCount} matching records within {radius} miles. Water
+              samples, permits and studies retain their original dates. Markers
+              may be approximate.
+            </p>
+          )}
           {children}
         </>
       ) : failed ? (

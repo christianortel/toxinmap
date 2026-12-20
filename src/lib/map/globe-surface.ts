@@ -1,7 +1,7 @@
 export const REGIONAL_GLOBE_TILE_MAX_LEVEL = 6;
 export const LOCAL_GLOBE_TILE_MAX_LEVEL = 8;
 
-export type GlobeTileProviderId = "openstreetmap" | "maptiler";
+export type GlobeTileProviderId = "openstreetmap" | "maptiler" | "usgs";
 
 export type GlobeTileProvider = {
   id: GlobeTileProviderId;
@@ -41,6 +41,27 @@ export function resolvePublicGlobeTileProvider({
   const normalizedProviderId = providerId.trim().toLowerCase();
   const normalizedMaptilerKey = maptilerKey.trim();
 
+  if (normalizedProviderId === "usgs") {
+    return {
+      id: "usgs",
+      label: "USGS imagery",
+      attributionLabel: "USDA, USGS The National Map",
+      attributionUrl:
+        "https://www.usgs.gov/programs/national-geospatial-program/national-map",
+      isProductionConfigured: true,
+      buildUrl: (x, y, level) => {
+        const tile = normalizeTileCoordinates(x, y, level);
+        return (
+          "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/" +
+          tile.level +
+          "/" +
+          tile.y +
+          "/" +
+          tile.x
+        );
+      },
+    };
+  }
   if (normalizedProviderId === "maptiler" && normalizedMaptilerKey) {
     return {
       id: "maptiler",
@@ -69,7 +90,9 @@ export function resolvePublicGlobeTileProvider({
 }
 
 export const PUBLIC_GLOBE_TILE_PROVIDER = resolvePublicGlobeTileProvider({
-  providerId: process.env.NEXT_PUBLIC_GLOBE_TILE_PROVIDER,
+  providerId:
+    process.env.NEXT_PUBLIC_GLOBE_TILE_PROVIDER ||
+    (process.env.NODE_ENV === "production" ? "usgs" : "openstreetmap"),
   maptilerKey: process.env.NEXT_PUBLIC_MAPTILER_KEY,
 });
 

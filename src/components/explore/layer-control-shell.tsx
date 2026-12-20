@@ -46,7 +46,7 @@ function getSourceBadgeLabel(source: LayerSummary["preferredSource"]) {
     case "database":
       return "DB";
     case "etl-file":
-      return "ETL";
+      return "Snapshot";
     case "mock":
       return "Mock";
     default:

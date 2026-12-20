@@ -3,7 +3,7 @@ export {};
 const requiredChecks = [
   { path: "/", contains: ["toxinmap.com"] },
   { path: "/explore", contains: ["toxinmap.com"] },
-  { path: "/sources", contains: ["A source registry built for auditability, caveats, and real ingest replacement."] },
+  { path: "/sources", contains: ["Where the data comes from"] },
   { path: "/case-studies", contains: ["Case studies"] },
   { path: "/case-studies/cape-fear-pfas-plume", contains: ["Cape Fear PFAS plume"] },
   {

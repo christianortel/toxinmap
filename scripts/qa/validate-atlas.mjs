@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import releases from "../../src/data/release-atlas.json" with { type: "json" };
+import air from "../../src/data/air-monitors.json" with { type: "json" };
 import samples from "../../src/data/water-atlas.json" with { type: "json" };
 import inventory from "../../src/data/chemical-index.json" with { type: "json" };
 import history from "../../src/data/tri-history.json" with { type: "json" };
@@ -104,10 +105,10 @@ try {
   const industrial = page.getByRole("switch", { name: "Industrial releases" });
   assert.equal(await industrial.getAttribute("aria-checked"), "true");
   await button("Show all layers").click();
-  assert.equal(await layerCount(), 5);
+  assert.equal(await layerCount(), 6);
   await industrial.click();
-  assert.equal(await layerCount(), 4);
-  await ready(page, 15, samples.length + 12);
+  assert.equal(await layerCount(), 5);
+  await ready(page, 15, samples.length + air.sites.length + 12);
   await button("ToxinMap home").click();
   await ready(page, 2000);
 
@@ -322,7 +323,7 @@ try {
   await search.press("Enter");
   await heading("PFOS");
   await checkLink(page, {});
-  await page.getByText(/matching water and wildlife records/).waitFor();
+  await page.getByText(/matching air, water and wildlife records/).waitFor();
   await page.locator(".atlas-list-row").first().click();
   await page
     .getByText(/USGS reported/)

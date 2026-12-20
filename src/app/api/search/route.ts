@@ -1,19 +1,29 @@
-import { NextResponse } from "next/server";
-import { getCaseStudies, getSearchEntityCandidates } from "@/lib/data/repository";
+import { privateJson, privateQuery } from "@/lib/data/private-query";
+import {
+  getCaseStudies,
+  getSearchEntityCandidates,
+} from "@/lib/data/repository";
 import { getExplorerSearchResults } from "@/lib/map/search";
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
+  return search(new URL(request.url).searchParams);
+}
+
+export async function POST(request: Request) {
+  return privateQuery(request, search);
+}
+
+async function search(searchParams: URLSearchParams) {
   const query = searchParams.get("q")?.trim() ?? "";
 
   if (!query) {
-    return NextResponse.json([]);
+    return privateJson([]);
   }
 
   if (query.length > 120) {
-    return NextResponse.json(
+    return privateJson(
       { error: "Search queries must be 120 characters or fewer." },
-      { status: 400 },
+      400,
     );
   }
 
@@ -21,9 +31,5 @@ export async function GET(request: Request) {
     getSearchEntityCandidates(query),
     getCaseStudies(),
   ]);
-  return NextResponse.json(getExplorerSearchResults(query, entities, caseStudies), {
-    headers: {
-      "cache-control": "public, s-maxage=60, stale-while-revalidate=300",
-    },
-  });
+  return privateJson(getExplorerSearchResults(query, entities, caseStudies));
 }

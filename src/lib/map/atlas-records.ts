@@ -1,3 +1,4 @@
+import { monitors, type AirSeries } from "./air-monitors";
 import cities from "@/data/atlas-cities.json";
 import water from "@/data/water-atlas.json";
 import { wildlifeStudies, type WildlifeStudy } from "@/data/wildlife";
@@ -34,6 +35,13 @@ export const layers = {
     description:
       "Selected permitted facilities. A permit identifies infrastructure, without establishing a release or violation.",
   },
+  monitors: {
+    label: "Air monitors",
+    color: "#f4d875",
+    source: "EPA AirData",
+    description:
+      "2024 outdoor air measurements at monitoring stations. Annual summaries do not identify which facility contributed to a reading.",
+  },
   wildlife: {
     label: "Wildlife studies",
     color: "#63ecac",
@@ -68,6 +76,7 @@ export type Pin = {
   facility?: Facility;
   chemical?: CountyChemical;
   sample?: WaterSample;
+  monitor?: { id: string; series: AirSeries[] };
 };
 export const places = cities;
 export const shortMass = (n: number) => {
@@ -116,7 +125,7 @@ export const areaPin = (area: ReleaseArea, year: number): Pin => ({
   url: releaseMeta.sourceUrl,
 });
 export const releases: Pin[] = releaseAreas.map((area) => areaPin(area, 2024));
-export const records = [...studies, ...samples, ...releases];
+export const records = [...studies, ...samples, ...monitors, ...releases];
 export const ranking = (medium: Medium, areas: Pin[] = releases) =>
   areas
     .filter((p) => (p.chemical ?? p.area!)[medium] > 0)
@@ -154,7 +163,7 @@ export function visiblePins(
     priority.set(pin.id, 1 / (i + 1) ** 0.67),
   );
   const matches = filter.toLowerCase();
-  const included = [...studies, ...samples, ...areas].filter(
+  const included = [...studies, ...samples, ...monitors, ...areas].filter(
     (p) =>
       active.includes(p.layer) &&
       (!p.area || priority.has(p.id)) &&

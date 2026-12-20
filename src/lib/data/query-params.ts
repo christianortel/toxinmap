@@ -140,8 +140,8 @@ const explorerLayerIdSchema = z.enum(explorerLayerIdValues);
 const explorerFilterChipSchema = z.enum(explorerFilterChipValues);
 
 export function parseNearbyQuery(searchParams: URLSearchParams): ParsedNearbyQuery | null {
-  const parsedLatitude = z.coerce.number().safeParse(cleanString(searchParams.get("lat")));
-  const parsedLongitude = z.coerce.number().safeParse(cleanString(searchParams.get("lng")));
+  const parsedLatitude = z.coerce.number().min(-90).max(90).safeParse(cleanString(searchParams.get("lat")));
+  const parsedLongitude = z.coerce.number().min(-180).max(180).safeParse(cleanString(searchParams.get("lng")));
 
   if (!parsedLatitude.success || !parsedLongitude.success) {
     return null;

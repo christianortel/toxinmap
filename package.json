@@ -63,6 +63,8 @@
     "qa:validate-mission-integrity": "node scripts/local/run-ts.mjs scripts/qa/validate-mission-integrity.ts",
     "qa:validate-entity-cache-refresh": "node scripts/local/run-ts.mjs scripts/qa/validate-entity-cache-refresh.ts",
     "qa:smoke": "node scripts/local/run-ts.mjs scripts/qa/smoke.ts",
+    "qa:pages": "node scripts/qa/validate-pages.mjs",
+    "qa:air": "node scripts/qa/validate-air.mjs",
     "qa:atlas": "node scripts/qa/validate-atlas.mjs",
     "qa:facilities": "node scripts/qa/validate-facilities.mjs",
     "qa:paths": "node scripts/qa/validate-pathways.mjs",

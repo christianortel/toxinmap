@@ -21,6 +21,7 @@ import {
   Globe2,
   Info,
   Layers3,
+  RadioTower,
   MapPin,
   Maximize,
   Minus,
@@ -37,6 +38,13 @@ import {
   X,
 } from "lucide-react";
 import { Earth, type GlobeActions } from "./earth";
+import { StationFilters } from "./air-stations";
+import {
+  airOptions,
+  airSource,
+  monitors,
+  filterAir,
+} from "@/lib/map/air-monitors";
 import { RecordPanel } from "./record-panel";
 import {
   layerIds,
@@ -88,6 +96,7 @@ const icons = {
   pfas: Droplets,
   pharma: Pill,
   wastewater: Waves,
+  monitors: RadioTower,
   wildlife: Fish,
 };
 const modes = Object.keys(media) as Medium[];
@@ -96,6 +105,7 @@ type Panel =
   | "index"
   | "compound"
   | "options"
+  | "air"
   | "wildlife"
   | "rank"
   | "sources"
@@ -108,12 +118,14 @@ const layerInfo = {
   pfas: records.find((p) => p.layer === "pfas")?.url,
   pharma: records.find((p) => p.layer === "pharma")?.url,
   wastewater: "https://echo.epa.gov/trends/loading-tool",
+  monitors: airSource,
   wildlife: "",
 };
 function filterForPanel(panel: Panel, filter: string, city?: string) {
   return {
     layers: "Visible layers",
     rank: "Release hotspots",
+    air: "Air monitors",
     wildlife: "Wildlife studies",
     index: "Chemical index",
     options: "Map layers",
@@ -208,6 +220,8 @@ function searchFor(
   };
 }
 export function Atlas({
+  initialAir,
+  initialPollutant,
   initialExample,
   initialFinder,
   initialFacility,
@@ -217,6 +231,8 @@ export function Atlas({
   initialChemical,
   initialMedium,
 }: {
+  initialAir?: boolean;
+  initialPollutant?: string;
   initialExample?: PathMode;
   initialFacility?: string;
   initialFinder?: boolean;
@@ -227,7 +243,11 @@ export function Atlas({
   initialChemical?: string;
 }) {
   const example =
-    initialFinder || initialRecord || initialFacility || initialChemical
+    initialAir ||
+    initialFinder ||
+    initialRecord ||
+    initialFacility ||
+    initialChemical
       ? undefined
       : initialExample;
   const globe = useRef<GlobeActions | null>(null);
@@ -246,11 +266,13 @@ export function Atlas({
   const [panel, setPanel] = useState<Panel>(
     category
       ? "compound"
-      : initialFinder
-        ? "find"
-        : example
-          ? "nearby"
-          : "layers",
+      : initialAir
+        ? "air"
+        : initialFinder
+          ? "find"
+          : example
+            ? "nearby"
+            : "layers",
   );
   const annual = useMemo(() => pinsForYear(year), [year]);
   const compound = chemicals.find((c) => c.id === category);
@@ -270,7 +292,7 @@ export function Atlas({
       null,
   );
   const [mobileOpen, setMobile] = useState(
-    !!initial || !!category || !!initialFinder || !!example,
+    !!initial || !!initialAir || !!category || !!initialFinder || !!example,
   );
   const [selected, setSelected] = useState<Pin | null>(initial),
     [hover, setHover] = useState<Hit | null>(null);
@@ -289,7 +311,15 @@ export function Atlas({
   const [positioning, setPositioning] = useState(false);
   const [gpsMessage, setGpsMessage] = useState("");
   const [county, setCounty] = useState<Pin | null>(null);
-  const [other, setOther] = useState(false);
+  const [other, setOther] = useState<false | "records" | "air">(false);
+  const [pollutant, setPollutant] = useState(
+    airOptions.find((o) => o.code === initialPollutant)?.code ?? "",
+  );
+  const [airQuery, setAirQuery] = useState("");
+  const airPins = useMemo(
+    () => filterAir(monitors, pollutant, airQuery),
+    [pollutant, airQuery],
+  );
   const [localChemical, setLocalChemical] = useState("");
   const [siteQuery, setSiteQuery] = useState("");
   const [order, setOrder] = useState<"mass" | "distance">("distance");
@@ -384,7 +414,10 @@ export function Atlas({
   const home = panel === "layers" && !selected;
   const hasReleases =
     !!compound ||
-    (!filteredPanel && panel !== "results" && active.includes("releases"));
+    (!filteredPanel &&
+      panel !== "air" &&
+      panel !== "results" &&
+      active.includes("releases"));
   useEffect(() => {
     if (!playing) return;
     const handle = setInterval(
@@ -463,7 +496,9 @@ export function Atlas({
     [selected, substance],
   );
   const pins = useMemo(() => {
-    if (browsing && other) return evidence;
+    if (panel === "air") return airPins;
+    if (browsing && other)
+      return other === "air" ? monitors : evidence.filter((p) => !p.monitor);
     if (!siteView) return browsing ? [] : basePins;
     const result =
       browsing || compound
@@ -475,8 +510,18 @@ export function Atlas({
       result.unshift(highlighted);
     }
     return result;
-  }, [browsing, other, siteView, basePins, matches, compound, highlighted]);
-  const nearby = useMemo(
+  }, [
+    panel,
+    airPins,
+    browsing,
+    other,
+    siteView,
+    basePins,
+    matches,
+    compound,
+    highlighted,
+  ]);
+  const nearbyEvidence = useMemo(
     () =>
       !focus
         ? []
@@ -486,6 +531,10 @@ export function Atlas({
             .sort((a, b) => a.miles - b.miles),
     [focus, radius],
   );
+  const nearby = nearbyEvidence.filter(
+    ({ pin }) => Boolean(pin.monitor) === (other === "air"),
+  );
+  const airCount = nearbyEvidence.filter(({ pin }) => pin.monitor).length;
   const neighbors = useMemo(
     () =>
       selected?.facility
@@ -535,7 +584,7 @@ export function Atlas({
     dismissSearch();
     if (next !== "nearby") setFocus(null);
     if (next !== "results") setFilter("");
-    if (next === "wildlife") globe.current?.home();
+    if (next === "wildlife" || next === "air") globe.current?.home();
   }
   function close() {
     open("layers");
@@ -606,7 +655,7 @@ export function Atlas({
     }
     globe.current?.fly(
       pin,
-      pin.study ? 1.75 : pin.layer === "pfas" ? 3.5 : 4.25,
+      pin.monitor ? 45 : pin.study ? 1.75 : pin.layer === "pfas" ? 3.5 : 4.25,
     );
   }
   useEffect(() => {
@@ -623,6 +672,11 @@ export function Atlas({
       url.searchParams.delete("example");
       url.searchParams.delete("flow");
     }
+    if (panel === "air") url.searchParams.set("air", "1");
+    else url.searchParams.delete("air");
+    if (panel === "air" && pollutant)
+      url.searchParams.set("pollutant", pollutant);
+    else url.searchParams.delete("pollutant");
     if (panel === "find" && !selected) url.searchParams.set("nearby", "1");
     else url.searchParams.delete("nearby");
     if (selected?.facility) {
@@ -653,6 +707,7 @@ export function Atlas({
     medium,
     substance,
     pendingSite,
+    pollutant,
     panel,
     tracing,
     focus,
@@ -987,7 +1042,9 @@ export function Atlas({
                 (pin.compounds.slice(0, 2).join(", ") || pin.value)
               : pin.area
                 ? pin.value + " · " + pin.compounds[0]
-                : pin.location + " · " + pin.period}
+                : pin.monitor
+                  ? pin.location + " \u00b7 " + pin.value
+                  : pin.location + " · " + pin.period}
           </small>
         </span>
         <ChevronRight size={15} />
@@ -1077,7 +1134,9 @@ export function Atlas({
           <button
             aria-label="Globe"
             className={
-              !filteredPanel && !compound && panel !== "index" ? "current" : ""
+              !filteredPanel && !compound && panel !== "index" && panel !== "air"
+                ? "current"
+                : ""
             }
             onClick={reset}
           >
@@ -1099,6 +1158,14 @@ export function Atlas({
           >
             <PawPrint size={17} />
             <span>Wildlife</span>
+          </button>
+          <button
+            className={panel === "air" ? "air-tab current" : "air-tab"}
+            onClick={() => (panel === "air" ? close() : open("air"))}
+            aria-label="Air monitors"
+          >
+            <RadioTower size={17} />
+            <span>Air monitors</span>
           </button>
         </nav>
         <div
@@ -1166,6 +1233,10 @@ export function Atlas({
                     Find nearby facilities
                     <ArrowRight size={15} />
                   </button>
+                  <button className="locate-action" onClick={() => open("air")}>
+                    <RadioTower size={17} />
+                    Browse air monitors <ArrowRight size={15} />
+                  </button>
                   <h3>Explore a chemical</h3>
                   <div className="compound-list">
                     {examples.map((c) => (
@@ -1223,7 +1294,7 @@ export function Atlas({
                       <Droplets size={17} />
                       <span>
                         <b>{c}</b>
-                        <small>Water & wildlife records</small>
+                        <small>Air, water & wildlife records</small>
                       </span>
                     </button>
                   ))}
@@ -1303,6 +1374,15 @@ export function Atlas({
           />
         ) : selected ? (
           <RecordPanel
+            pollutant={panel === "air" ? pollutant : ""}
+            onStation={() =>
+              locate({
+                lat: selected.lat,
+                lng: selected.lng,
+                name: selected.name,
+                kind: "pin",
+              })
+            }
             onFacilities={() => browseCounty(selected)}
             key={selected.id}
             onChemical={showCompound}
@@ -1408,6 +1488,10 @@ export function Atlas({
                   Choose which records appear on the globe. The timeline changes
                   industrial releases only.
                 </p>
+                <button className="locate-action" onClick={() => open("air")}>
+                  <RadioTower size={17} />
+                  Browse air monitors <ArrowRight size={15} />
+                </button>
                 <div className="layer-content">
                   {layerIds.map((id) => {
                     const Icon = icons[id],
@@ -1512,6 +1596,43 @@ export function Atlas({
                 )}
               </>
             )}
+            {panel === "air" && (
+              <>
+                <h2>Air monitors</h2>
+                <p>
+                  Compare outdoor air measurements from EPA stations in 2024.
+                  Choose one pollutant to see its annual average at each site.
+                </p>
+                <StationFilters
+                  pollutant={pollutant}
+                  change={(v) => {
+                    setPollutant(v);
+                    setLimit(40);
+                  }}
+                  query={airQuery}
+                  search={(v) => {
+                    setAirQuery(v);
+                    setLimit(40);
+                  }}
+                />
+                <h3>
+                  {airPins.length.toLocaleString("en-US")}{" "}
+                  {airPins.length === 1 ? "station" : "stations"}
+                </h3>
+                {!airPins.length && (
+                  <p>Try a wider area or a different pollutant.</p>
+                )}
+                {airPins.slice(0, limit).map((pin) => resultRow(pin))}
+                {airPins.length > limit && (
+                  <button
+                    className="open-rank"
+                    onClick={() => setLimit(limit + 40)}
+                  >
+                    Show more stations
+                  </button>
+                )}
+              </>
+            )}
             {panel === "wildlife" && (
               <>
                 <h2>Wildlife studies</h2>
@@ -1595,7 +1716,8 @@ export function Atlas({
                 onSelect={select}
                 other={other}
                 setOther={setOther}
-                otherCount={nearby.length}
+                otherCount={nearbyEvidence.length - airCount}
+                airCount={airCount}
                 movePin={dropPin}
                 find={() => open("find")}
                 query={siteQuery}
@@ -1623,9 +1745,9 @@ export function Atlas({
               <>
                 <h2>{filter}</h2>
                 <p>
-                  {pins.length} matching water and wildlife records across all
-                  study periods. Industrial reports are searchable separately in
-                  the chemical index.
+                  {pins.length} matching air, water and wildlife records across
+                  all study periods. Industrial reports are searchable
+                  separately in the chemical index.
                 </p>
                 {pins.slice(0, limit).map((pin) => resultRow(pin))}
                 {pins.length > limit && (
@@ -1674,10 +1796,10 @@ export function Atlas({
                     <h3>Read the markers</h3>
                     <p>
                       Larger, redder lights indicate more reported pounds per
-                      county. Blue, purple, pink and green dots mark the other
-                      layers. Zoom in to separate overlapping records. Only a
-                      selection can fit at once. Blank areas don’t establish
-                      clean air or water.
+                      county. Gold, blue, purple, pink and green dots mark the
+                      other layers. Zoom in to separate overlapping records.
+                      Only a selection can fit at once. Blank areas don’t
+                      establish clean air or water.
                     </p>
                     <h3>Follow a chemical</h3>
                     <p>

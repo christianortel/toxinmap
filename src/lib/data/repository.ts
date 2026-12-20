@@ -48,6 +48,7 @@ import {
   getEtlFileEntitiesForLayers,
   getEtlFileIndustrialReleaseRecords,
 } from "@/lib/data/bundled-fallback-repository";
+import { snapshotArea, snapshotRecord, snapshotSearch, snapshotStatus } from "@/lib/data/snapshot-reader";
 import {
   buildDerivedContextEntitiesFromBaseEntities,
   buildDerivedContextEntityById,
@@ -460,7 +461,7 @@ function readMetadataNumber(metadata: Record<string, unknown> | null | undefined
   return typeof value === "number" ? value : null;
 }
 
-function buildExplorerEntityFromDatabase(row: DatabaseEntityRow, layerId: ExplorerEntity["layerId"]) {
+export function buildExplorerEntityFromDatabase(row: DatabaseEntityRow, layerId: ExplorerEntity["layerId"]) {
   const relatedCaseStudyIds = asStringArray(row.metadata?.relatedCaseStudyIds);
   const officialSignals = asStringArray(row.metadata?.officialSignals);
   const emergingConcerns = asStringArray(row.metadata?.emergingConcerns);
@@ -1460,6 +1461,24 @@ export async function getDatabaseEntitiesForMapQueryForTesting(
 async function getMapBaseEntities(query: ParsedMapEntitiesQuery) {
   const activeLayerIds = query.layers ?? explorerLayerDefinitions.map((layer) => layer.id);
   const focusOptions = getMapEntityFocusOptions(query);
+  if (!isDatabaseReady()) {
+    const { entities } = await snapshotArea(
+      query.cameraBand === "national" ? null : focusOptions.focusCoordinates,
+      query.cameraBand === "regional" ? 350 : 120,
+      query.cameraBand !== "local",
+    );
+    const derived = buildDerivedContextEntitiesFromBaseEntities(
+      entities,
+      activeLayerIds.filter((id) => mapViewDerivedLayerIds.has(id)),
+    );
+    rememberDerivedEntities(derived);
+    const results = [...entities, ...derived].filter((e) => activeLayerIds.includes(e.layerId));
+    if (query.selectedEntityId && !results.some((e) => e.id === query.selectedEntityId)) {
+      const selected = await getEntityById(query.selectedEntityId);
+      if (selected && activeLayerIds.includes(selected.layerId)) results.unshift(selected);
+    }
+    return results;
+  }
   const mockFallbackEntities = mockEntities.filter((entity) => activeLayerIds.includes(entity.layerId));
   const requestedDatabaseDerivedLayerIds = activeLayerIds.filter((layerId) =>
     mapDatabaseDerivedLayerIds.has(layerId),
@@ -1957,6 +1976,18 @@ export async function getCaseStudyBySlug(slug: string) {
 export async function getEntities(query: EntityQuery = {}) {
   const resultLimit = Math.min(query.limit ?? 120, 5_000);
   const db = getDb();
+  if (!db) {
+    const sampled = await getMapBaseEntities({
+      cameraBand: "national",
+      layers: query.layerId ? [query.layerId] : undefined,
+    });
+    return takeBalancedEntityGroups(
+      explorerLayerDefinitions.map((layer) =>
+        sampled.filter((e) => e.layerId === layer.id && entityMatchesQuery(e, query)),
+      ),
+      resultLimit,
+    );
+  }
 
   if (db && query.layerId && mapViewDerivedLayerIds.has(query.layerId)) {
     const derivedEntities = await getDatabaseDerivedContextEntities([query.layerId]);
@@ -2053,7 +2084,7 @@ export async function getSearchEntityCandidates(query: string, limit = 24) {
   );
 
   const db = getDb();
-  if (!db) return curatedMatches.slice(0, limit);
+  if (!db) return snapshotSearch(normalizedQuery, limit);
 
   const escapedQuery = normalizedQuery.replace(/[\\%_]/g, "\\$&");
   const pattern = `%${escapedQuery}%`;
@@ -2166,6 +2197,22 @@ async function resolveEntityById(id: string): Promise<{
   entity: ExplorerEntity;
   backend: ExplorerEntityDetail["backend"];
 } | null> {
+  if (!isDatabaseReady()) {
+    const lookup = getDerivedEntityLookup(id);
+    if (lookup) {
+      const cached = getRememberedDerivedEntity(id);
+      if (cached) return { entity: cached, backend: "etl-file" };
+      const { entities } = await snapshotArea(lookup.focusCoordinates, 220, false);
+      const entity = buildDerivedContextEntityById(entities, lookup.layerId, id)
+        ?? buildDerivedContextEntityById((await snapshotArea(null)).entities, lookup.layerId, id);
+      if (entity) return { entity, backend: "etl-file" };
+    } else {
+      const record = await snapshotRecord(id);
+      if (record) return { entity: record.entity, backend: "etl-file" };
+    }
+    const curated = mockEntities.find((entity) => entity.id === id);
+    return curated ? { entity: curated, backend: "mock" } : null;
+  }
   if (getDerivedEntityLookup(id)) {
     const databaseDerivedEntity = await withDatabaseFallback(
       () => getDatabaseDerivedEntityById(id),
@@ -2185,13 +2232,7 @@ async function resolveEntityById(id: string): Promise<{
   }
 
   const mockEntity = mockEntities.find((entity) => entity.id === id);
-  if (mockEntity || isDatabaseReady()) {
-    return mockEntity ? { entity: mockEntity, backend: "mock" } : null;
-  }
-
-  const fileEntities = await getEtlFileEntities();
-  const fileEntity = fileEntities.find((entity) => entity.id === id);
-  return fileEntity ? { entity: fileEntity, backend: "etl-file" } : null;
+  return mockEntity ? { entity: mockEntity, backend: "mock" } : null;
 }
 
 export async function getEntityById(id: string) {
@@ -2244,7 +2285,9 @@ function entityMatchesNearbyQuery(entity: ExplorerEntity, query: ParsedNearbyQue
     return false;
   }
 
-  if (query.year && (entity.yearStart > query.year || entity.yearEnd < query.year)) {
+  // Match the map's present-day cumulative view. A past year is a time slice.
+  if (query.year && (entity.yearStart > query.year ||
+      (query.year < new Date().getFullYear() && entity.yearEnd < query.year))) {
     return false;
   }
 
@@ -2710,6 +2753,7 @@ export async function getNearbyEntities(
   );
   const db = getDb();
   let entities: ExplorerEntity[];
+  let limited = false;
   if (db) {
     const queryLayerIds = Array.from(
       new Set([
@@ -2740,7 +2784,11 @@ export async function getNearbyEntities(
       ...derivedEntities,
     ];
   } else {
-    entities = await getMergedEntities();
+    const area = await snapshotArea(center, query.radiusMiles, false);
+    const derived = buildDerivedContextEntitiesFromBaseEntities(area.entities, requestedDerivedLayerIds);
+    rememberDerivedEntities(derived);
+    entities = [...area.entities, ...derived];
+    limited = area.truncated;
   }
   const nearbyCandidates = entities.filter((entity) => entityMatchesNearbyQuery(entity, query));
 
@@ -2899,6 +2947,13 @@ export async function getNearbyEntities(
     chemicalHighlightCounts,
   );
   const coverageNotes = buildNearbyCoverageNotes(nearbyCandidates, center, query);
+  if (limited) {
+    coverageNotes.unshift({
+      id: "snapshot-limit",
+      title: "Partial nearby results",
+      body: "This area contains more records than one request can load. Totals describe the loaded records. Try a smaller radius.",
+    });
+  }
 
   return {
     center: {
@@ -2924,7 +2979,7 @@ export async function getNearbyEntities(
 
 export async function getLayerSummaries() {
   const repositoryHealth = await getRepositoryHealth();
-  const counts = repositoryHealth.databaseCoreCounts;
+  const counts = repositoryHealth.indexedCounts;
   const preferredSourceByLayerId: Partial<Record<ExplorerLayerId, LayerSourcePreference>> = {
     "industrial-sites": repositoryHealth.preferredCoreLayerSource.industrialSites,
     "pfas-sites": repositoryHealth.preferredCoreLayerSource.pfasSites,
@@ -2982,8 +3037,8 @@ export async function getLayerSummaries() {
 }
 
 export async function getRepositoryHealth() {
-  const etlFileEntities = isDatabaseReady() ? [] : await getEtlFileEntities();
-  const etlLayerCounts = countEntitiesByLayer(etlFileEntities);
+  const snapshot = isDatabaseReady() ? null : await snapshotStatus();
+  const etlLayerCounts = snapshot?.counts ?? {};
   const databaseCoreCounts = isDatabaseReady()
     ? await withDatabaseFallback(
         async () => {
@@ -3093,17 +3148,26 @@ export async function getRepositoryHealth() {
     "air-toxics-regions": 0,
     "reproductive-regions": 0,
   };
+  const indexedCounts = snapshot ? {
+    industrialSites: etlLayerCounts["industrial-sites"] ?? 0,
+    powerPlants: etlLayerCounts["power-plants"] ?? 0,
+    hazardousSites: etlLayerCounts["hazardous-sites"] ?? 0,
+    wastewaterSites: etlLayerCounts["wastewater-sites"] ?? 0,
+    pfasSites: etlLayerCounts["pfas-sites"] ?? 0,
+    legalMarkers: etlLayerCounts["legal-markers"] ?? 0,
+  } : databaseCoreCounts;
+  const contextSource = snapshot ? "etl-file" : "database";
   const canDeriveAirToxicsRegions =
-    databaseCoreCounts.industrialSites +
-      databaseCoreCounts.powerPlants +
-      databaseCoreCounts.hazardousSites >
+    indexedCounts.industrialSites +
+      indexedCounts.powerPlants +
+      indexedCounts.hazardousSites >
     0;
   const canDeriveReproductiveRegions =
-    databaseCoreCounts.pfasSites + databaseCoreCounts.wastewaterSites > 0;
+    indexedCounts.pfasSites + indexedCounts.wastewaterSites > 0;
   const canDeriveEcologicalWarningContext =
-    databaseCoreCounts.pfasSites +
-      databaseCoreCounts.wastewaterSites +
-      databaseCoreCounts.hazardousSites >
+    indexedCounts.pfasSites +
+      indexedCounts.wastewaterSites +
+      indexedCounts.hazardousSites >
     0;
 
   const preferredCoreLayerSource = {
@@ -3164,7 +3228,7 @@ export async function getRepositoryHealth() {
     airToxicsRegions: {
       preferredSource:
         canDeriveAirToxicsRegions
-          ? "database"
+          ? contextSource
           : (etlLayerCounts["air-toxics-regions"] ?? 0) > 0
             ? "etl-file"
             : "none",
@@ -3178,7 +3242,7 @@ export async function getRepositoryHealth() {
     reproductiveRegions: {
       preferredSource:
         canDeriveReproductiveRegions
-          ? "database"
+          ? contextSource
           : (etlLayerCounts["reproductive-regions"] ?? 0) > 0
             ? "etl-file"
             : "none",
@@ -3192,7 +3256,7 @@ export async function getRepositoryHealth() {
     sentinelSpecies: {
       preferredSource:
         canDeriveEcologicalWarningContext
-          ? "database"
+          ? contextSource
           : (etlLayerCounts["sentinel-species"] ?? 0) > 0
             ? "etl-file"
             : "none",
@@ -3213,7 +3277,10 @@ export async function getRepositoryHealth() {
 
   return {
     databaseConfigured: isDatabaseReady(),
-    etlFileEntityCount: etlFileEntities.length,
+    dataMode: snapshot ? "snapshot" : "database",
+    snapshotReleaseLinks: snapshot?.releaseLinks ?? 0,
+    indexedCounts,
+    etlFileEntityCount: Object.values(etlLayerCounts).reduce((n, v) => n + (v ?? 0), 0),
     sourceRegistrySeeded: databaseCoreCounts.sourceRegistry > 0,
     databaseCoreCounts,
     etlLayerCounts: {

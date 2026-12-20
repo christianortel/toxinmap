@@ -19,9 +19,9 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL("https://www.toxinmap.com"),
   title: {
-    default: siteConfig.name,
+    default: "ToxinMap | Explore nearby chemicals, air and water",
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
@@ -32,7 +32,6 @@ export const metadata: Metadata = {
     type: "website",
     title: siteConfig.name,
     description: siteConfig.description,
-    url: "/",
     siteName: siteConfig.name,
     images: [
       {
@@ -61,7 +60,12 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={`${geist.variable} ${instrumentSerif.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`${geist.variable} ${instrumentSerif.variable}`}
+      suppressHydrationWarning
+    >
       <body className="font-sans antialiased" suppressHydrationWarning>
         <a
           href="#main-content"

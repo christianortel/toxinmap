@@ -100,6 +100,41 @@ function toGlobeAltitude(heightMeters: number) {
   return Math.max(heightMeters / EARTH_RADIUS_METERS, 0.035);
 }
 
+// Globe labels are normally 3D meshes scaled in degrees. At close range a
+// single word can span the viewport. Project an ordinary fixed-size button
+// instead, leaving the original marker and the area around it clickable.
+function inspectionElement(label: MapInspectionLabel, activate: (id: string) => void) {
+  const anchor = document.createElement("div");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.title = label.text;
+  button.setAttribute("aria-label", label.text.replaceAll("\n", ". "));
+  button.dataset.inspectionLabel = label.entityId;
+  const [title, source] = label.text.split("\n");
+  button.style.cssText = `
+    display: block; pointer-events: auto; cursor: pointer; position: relative;
+    transform: translateY(calc(-50% - 22px)); max-width: min(210px, 52vw);
+    border: 1px solid ${label.isSelected ? "#92ddd9" : "#6e8b9a80"};
+    background: rgba(5, 17, 28, .92); border-radius: 9px; padding: 6px 10px;
+    color: #f4fbff; box-shadow: 0 3px 12px #0006; text-align: center;
+    font: 600 ${label.size}px/1.35 system-ui, sans-serif;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  `;
+  button.textContent = title;
+  if (label.isSelected && source) {
+    const caption = document.createElement("span");
+    caption.style.cssText = "display:block;font-size:10px;color:#9bded8;margin-top:2px";
+    caption.textContent = source;
+    button.append(caption);
+  }
+  button.onclick = (event) => {
+    event.stopPropagation();
+    activate(label.entityId);
+  };
+  anchor.append(button);
+  return anchor;
+}
+
 export function ThreeSafeGlobe({
   mode = "main",
   entities = [],
@@ -178,10 +213,23 @@ export function ThreeSafeGlobe({
     () => splitGlobeRenderableEntities(renderData, cameraBand),
     [cameraBand, renderData],
   );
-  const inspectionLabels = useMemo(
-    () => buildMapInspectionLabels(objectEntities, cameraBand, selectedEntityId),
-    [cameraBand, objectEntities, selectedEntityId],
-  );
+  const inspectionLabels = useMemo(() => {
+    const candidates = buildMapInspectionLabels(objectEntities, cameraBand, selectedEntityId);
+    const accepted: MapInspectionLabel[] = [];
+    // Keep the selected caption first and suppress neighboring labels whose
+    // projected bounds would collide near the center of this camera view.
+    const pixelsPerDegree = (viewport.height * Math.PI) / (180 * toGlobeAltitude(cameraHeight));
+    for (const label of candidates) {
+      const overlaps = accepted.some((other) => {
+        const delta = Math.abs(other.lng - label.lng);
+        const dx = Math.min(delta, 360 - delta) * Math.cos(label.lat * Math.PI / 180);
+        return dx * pixelsPerDegree < 225 && Math.abs(other.lat - label.lat) * pixelsPerDegree < 76;
+      });
+      if (!overlaps) accepted.push(label);
+      if (viewport.width < 700 && label.isSelected) break;
+    }
+    return accepted;
+  }, [cameraBand, cameraHeight, objectEntities, selectedEntityId, viewport]);
 
   const applyEntityActivation = (activation: ExplorerEntityActivation | null) => {
     if (!activation) {
@@ -534,21 +582,12 @@ export function ThreeSafeGlobe({
           const entity = point as GlobeRenderableEntity;
           activateEntity(entity);
         }}
-        labelsData={inspectionLabels}
-        labelLat="lat"
-        labelLng="lng"
-        labelAltitude="altitude"
-        labelText="text"
-        labelColor="color"
-        labelSize="size"
-        labelIncludeDot={false}
-        labelResolution={2}
-        labelsTransitionDuration={0}
-        labelLabel={(label) => (label as MapInspectionLabel).text}
-        onLabelClick={(label) => {
-          const inspectionLabel = label as MapInspectionLabel;
-          activateEntityById(inspectionLabel.entityId);
-        }}
+        htmlElementsData={inspectionLabels}
+        htmlLat="lat"
+        htmlLng="lng"
+        htmlAltitude="altitude"
+        htmlElement={(label) => inspectionElement(label as MapInspectionLabel, activateEntityById)}
+        htmlTransitionDuration={0}
         onGlobeReady={() => {
           const globe = globeRef.current;
           if (!globe) {

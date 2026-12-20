@@ -1,3 +1,4 @@
+import { AirObservations } from "./air-stations";
 import { CountyTrend } from "./release-story";
 import { CountyInventory } from "./chemical-book";
 import { WildlifePhoto } from "./wildlife-photo";
@@ -14,6 +15,8 @@ import {
 import { releaseMeta } from "@/lib/map/release-atlas";
 
 export function RecordPanel({
+  onStation,
+  pollutant,
   onFacilities,
   pin,
   onChemical,
@@ -25,6 +28,8 @@ export function RecordPanel({
   fly,
   share,
 }: {
+  onStation: () => void;
+  pollutant: string;
   onFacilities: () => void;
   pin: Pin;
   onChemical: (id: string) => void;
@@ -160,6 +165,9 @@ export function RecordPanel({
               </p>
             )}
           </>
+        )}
+        {pin.monitor && (
+          <AirObservations pin={pin} pollutant={pollutant} locate={onStation} />
         )}
         {sample && (
           <>

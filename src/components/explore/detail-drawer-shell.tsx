@@ -34,14 +34,14 @@ import { useExplorerStore } from "@/store/explorer-store";
 
 const backendLabels: Record<ExplorerEntityDetail["backend"], string> = {
   database: "DB-backed",
-  "etl-file": "ETL-backed",
+  "etl-file": "Public snapshot",
   mock: "Curated context",
 };
 
 const backendDescriptions: Record<ExplorerEntityDetail["backend"], string> = {
   database: "This record is coming from the live database-backed atlas path.",
   "etl-file":
-    "This record is coming from normalized EPA, ATSDR, or USGS ETL files on disk while PostGIS is unavailable.",
+    "This entry comes from a published snapshot of federal records. Coverage varies by source and date.",
   mock: "This contextual record is maintained editorially and is not presented as a live measurement.",
 };
 

@@ -482,10 +482,12 @@ export function buildMapInspectionLabels(
       entityId: entity.id,
       lat: entity.lat,
       lng: entity.lng,
-      altitude: entity.pointAltitude + (isSelected ? 0.036 : 0.028),
+      // Anchor just above the pin. A globe-relative lift of even 0.035
+      // reaches the camera at the closest zoom. CSS handles the pixel gap.
+      altitude: entity.pointAltitude + 0.0001,
       text: getMapInspectionLabelText(entity, isSelected),
       color: isSelected ? "#f8fbff" : entity.pointColor,
-      size: isSelected ? 0.9 : 0.68,
+      size: isSelected ? 13 : 11,
       isSelected,
     };
   });
